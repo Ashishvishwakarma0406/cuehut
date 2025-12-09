@@ -1,30 +1,15 @@
 // components/PromptDetailModal.jsx
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Save, Pencil, Copy as CopyIcon } from "lucide-react";
 
-/**
- * PromptDetailModal
- *
- * Props:
- *  - open (bool)
- *  - initialMode ("view" | "edit")
- *  - prompt (object) full prompt doc
- *  - onClose ()
- *  - onSaved(updatedDoc)
- *
- * Notes:
- *  - Adds an "Open with" dropdown which creates a best-effort link for each platform.
- *  - We prefer stable web URLs (chat.openai.com, perplexity.ai/search, google search, x.ai/grok)
- *    because web URLs commonly act as universal links that open native apps when available.
- *  - If vendors publish official app URL schemes in the future, you can add them to the map.
- */
 export default function PromptDetailModal({
   open,
   initialMode = "view", // "view" | "edit"
   prompt, // full prompt doc
   onClose,
   onSaved, // (updatedDoc) => void
+  isOwner = false,
 }) {
   const [editMode, setEditMode] = useState(initialMode === "edit");
   const [form, setForm] = useState({
@@ -34,7 +19,7 @@ export default function PromptDetailModal({
     prompt: "",
   });
   const [saving, setSaving] = useState(false);
-  const [newFiles, setNewFiles] = useState([]); // replacement media files (optional)
+  const [newFiles, setNewFiles] = useState([]);
 
   // categories
   const [categories, setCategories] = useState([]);
@@ -43,6 +28,10 @@ export default function PromptDetailModal({
   // open-with state
   const [openWith, setOpenWith] = useState("chatgpt");
   const [isMobile, setIsMobile] = useState(false);
+
+  // focus management
+  const modalRef = useRef(null);
+  const previouslyFocused = useRef(null);
 
   // hydrate on prompt change / open
   useEffect(() => {
@@ -80,6 +69,47 @@ export default function PromptDetailModal({
     })();
   }, [open]);
 
+  // simple focus trap & ESC close
+  useEffect(() => {
+    if (!open) return;
+
+    previouslyFocused.current = document.activeElement;
+    // focus the modal container (so screen readers announce it)
+    requestAnimationFrame(() => {
+      modalRef.current?.focus?.();
+    });
+
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose?.();
+      } else if (e.key === "Tab") {
+        // basic focus trap: keep focus inside modalRef
+        const focusable = modalRef.current?.querySelectorAll?.(
+          'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusable?.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      try {
+        previouslyFocused.current?.focus?.();
+      } catch {}
+    };
+  }, [open, onClose]);
+
   const handleFormChange = (e) => {
     const { id, value } = e.target;
     setForm((prev) => ({ ...prev, [id]: value }));
@@ -88,7 +118,7 @@ export default function PromptDetailModal({
   const copyPrompt = async () => {
     try {
       await navigator.clipboard.writeText(form.prompt || prompt?.promptContent || "");
-      // optionally show toast
+      // optional: small visual feedback could be added
     } catch {
       // ignore
     }
@@ -99,8 +129,8 @@ export default function PromptDetailModal({
     if (!prompt?._id) return;
     setSaving(true);
     try {
-      let media = undefined; // array of URLs
-      let mediaPublicIds = undefined; // array of Cloudinary public_ids (same order as URLs)
+      let media = undefined;
+      let mediaPublicIds = undefined;
 
       if (newFiles.length) {
         const fd = new FormData();
@@ -110,15 +140,15 @@ export default function PromptDetailModal({
         if (!up.ok) {
           throw new Error(data?.error || "Upload failed");
         }
-        media = data.urls; // e.g. ["https://res.cloudinary.com/..."]
-        mediaPublicIds = data.publicIds; // e.g. ["folder/file", ...]
+        media = data.urls;
+        mediaPublicIds = data.publicIds;
       }
 
       const payload = {
         title: form.title,
         category: form.category,
         visibility: form.visibility,
-        prompt: form.prompt, // maps to promptContent on backend
+        prompt: form.prompt,
         ...(media ? { media } : {}),
         ...(mediaPublicIds ? { mediaPublicIds } : {}),
       };
@@ -146,31 +176,23 @@ export default function PromptDetailModal({
   };
 
   // Build "open with" URL for selected platform and prompt text
-  // We intentionally prefer web URLs that often act as universal links.
-  // Add / change mappings when official schemes become available.
   function buildOpenUrl(platformKey, text) {
     const q = encodeURIComponent(text || "");
     switch (platformKey) {
       case "chatgpt":
-        // ChatGPT web supports `https://chat.openai.com/?q=...` which may open app via universal links.
         return `https://chat.openai.com/?q=${q}`;
       case "perplexity":
-        // Perplexity supports search via query param
         return `https://www.perplexity.ai/search/?q=${q}`;
       case "google":
-        // Use Google search as a gateway to Gemini; Gemini at present doesn't support a stable public query URL
         return `https://www.google.com/search?q=${q}`;
       case "grok":
-        // xAI/Grok: open XAI web or site search. If a dedicated web search exists, use it else fallback to site search.
-        // Best-effort: x.ai currently points to x.ai or grok pages; open their search endpoint if available.
-        // Fallback to a Google site search for 'grok x.ai'
         return `https://www.google.com/search?q=${q}+site:x.ai`;
       default:
         return `https://www.google.com/search?q=${q}`;
     }
   }
 
-  // open 'Open with' target in new tab/window
+  // open 'Open with' target in new tab/window (populate-only behavior handled elsewhere)
   const handleOpenWith = () => {
     if (!prompt) return;
     const text = form.prompt || prompt.promptContent || "";
@@ -179,11 +201,9 @@ export default function PromptDetailModal({
       return;
     }
     const url = buildOpenUrl(openWith, text);
-    // Use window.open so we open a new tab or trigger the app via universal link.
     try {
       window.open(url, "_blank", "noopener noreferrer");
     } catch {
-      // Last-resort fallback: set location
       window.location.href = url;
     }
   };
@@ -191,47 +211,79 @@ export default function PromptDetailModal({
   if (!open || !prompt) return null;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center" aria-modal="true" role="dialog">
+    // overlay + container
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
+      aria-modal="true"
+      role="dialog"
+      aria-labelledby="prompt-detail-title"
+    >
       {/* overlay */}
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div
+        className="absolute inset-0 bg-black/60"
+        onClick={onClose}
+        aria-hidden="true"
+      />
 
       {/* panel */}
-      <div className="relative z-50 w-full sm:max-w-3xl lg:max-w-4xl max-h[90vh] sm:max-h-[90vh] overflow-y-auto bg-[#1a1828] border border-[#2a273b] rounded-t-2xl sm:rounded-2xl shadow-2xl">
+      <div
+        ref={modalRef}
+        tabIndex={-1}
+        className="relative z-50 w-full h-full sm:h-auto sm:max-h-[90vh] overflow-y-auto
+                   sm:max-w-3xl md:max-w-4xl lg:max-w-5xl bg-[#1a1828] border border-[#2a273b]
+                   rounded-t-2xl sm:rounded-2xl shadow-2xl"
+        style={{ WebkitOverflowScrolling: "touch" }}
+      >
         {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 border-b border-[#2a273b] bg-[#1a1828]">
-          <h2 className="text-xl font-bold text-white">Prompt Details</h2>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-lg border border-[#3e3b4a] text-gray-300 hover:text-white hover:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        <div className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 sm:px-5 sm:py-4 border-b border-[#2a273b] bg-[#1a1828]">
+          <h2 id="prompt-detail-title" className="text-lg sm:text-xl font-bold text-white">
+            Prompt Details
+          </h2>
+          <div className="flex items-center gap-2">
+            {isOwner && !editMode && (
+              <button
+                onClick={() => setEditMode(true)}
+                className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-white"
+              >
+                <Pencil className="w-4 h-4" />
+                Update
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="p-2 rounded-md border border-[#3e3b4a] text-gray-300 hover:text-white hover:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-6">
-          {/* Media preview */}
-          {Array.isArray(prompt.media) && prompt.media.length > 0 ? (
+        <div className="p-4 sm:p-5 space-y-6">
+          {/* Media preview - responsive heights */}
+          {(Array.isArray(prompt.media) && prompt.media.length > 0) ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {prompt.media.map((url) => (
                 <div key={url} className="overflow-hidden rounded-xl border border-[#2a273b]">
                   {/\.(mp4|webm|mov|m4v|ogv)$/i.test(url) ? (
-                    <video src={url} controls className="w-full h-56 object-cover" />
+                    <video src={url} controls className="w-full h-40 sm:h-56 object-cover" />
                   ) : (
-                    <img src={url} alt="" className="w-full h-56 object-cover" />
+                    <img src={url} alt="" className="w-full h-40 sm:h-56 object-cover" />
                   )}
                 </div>
               ))}
             </div>
           ) : prompt.imageUrl ? (
-            <img src={prompt.imageUrl} alt="" className="w-full h-56 object-cover rounded-xl border border-[#2a273b]" />
+            <div className="overflow-hidden rounded-xl border border-[#2a273b]">
+              <img src={prompt.imageUrl} alt="" className="w-full h-40 sm:h-56 object-cover" />
+            </div>
           ) : null}
 
-          {/* ===== VIEW MODE ===== */}
+          {/* VIEW MODE */}
           {!editMode && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <Field label="Title">{prompt.title || "-"}</Field>
                 <Field label="Category">{prompt.category || "-"}</Field>
                 <Field label="Visibility" valueClass={prompt.visibility === "public" ? "text-blue-300" : "text-gray-300"}>
@@ -240,38 +292,38 @@ export default function PromptDetailModal({
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-2">
                   <label className="block text-sm text-gray-300">Prompt Content</label>
 
-                  <div className="flex items-center gap-3">
-                    {/* Copy button */}
-                    <button
-                      onClick={copyPrompt}
-                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-[#3e3b4a] text-gray-300 hover:text-white hover:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
-                      title="Copy prompt"
-                    >
-                      <CopyIcon className="w-4 h-4" />
-                      Copy
-                    </button>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+                    <div className="flex gap-2">
+                      <button
+                        onClick={copyPrompt}
+                        className="inline-flex items-center gap-2 px-3 py-2 rounded-md border border-[#3e3b4a] text-gray-300 hover:text-white hover:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
+                        title="Copy prompt"
+                      >
+                        <CopyIcon className="w-4 h-4" />
+                        <span className="hidden sm:inline">Copy</span>
+                      </button>
+                    </div>
 
-                    {/* Open with dropdown */}
                     <div className="flex items-center gap-2">
                       <label htmlFor="openWith" className="sr-only">Open with</label>
                       <select
                         id="openWith"
                         value={openWith}
                         onChange={(e) => setOpenWith(e.target.value)}
-                        className="rounded-lg bg-[#24223A] border border-[#3e3b4a] px-2 py-1 text-sm text-gray-200 outline-none focus:ring-2 focus:ring-[#8B5CF6]"
+                        className="rounded-lg bg-[#24223A] border border-[#3e3b4a] px-2 py-2 text-sm text-gray-200 outline-none focus:ring-2 focus:ring-[#8B5CF6]"
                         title={isMobile ? "Open in mobile app (if supported) or web" : "Open in web app"}
                       >
                         <option value="chatgpt">ChatGPT</option>
                         <option value="perplexity">Perplexity</option>
-                        <option value="google">Google (Gemini / Search)</option>
-                        <option value="grok">Grok (xAI)</option>
+                        <option value="google">Gemini</option>
+                        <option value="grok">Grok</option>
                       </select>
                       <button
                         onClick={handleOpenWith}
-                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#8B5CF6] text-white hover:bg-[#7D49E0] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
+                        className="inline-flex items-center gap-2 px-3 py-2 rounded-md bg-[#8B5CF6] text-white hover:bg-[#7D49E0] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
                         title="Open prompt in selected app / site"
                       >
                         Open
@@ -280,14 +332,14 @@ export default function PromptDetailModal({
                   </div>
                 </div>
 
-                <div className="rounded-lg bg-[#24223A] border border-[#3e3b4a] p-4 text-gray-200 whitespace-pre-wrap">
+                <div className="rounded-lg bg-[#24223A] border border-[#3e3b4a] p-4 text-gray-200 whitespace-pre-wrap break-words">
                   {prompt.promptContent || "-"}
                 </div>
               </div>
             </div>
           )}
 
-          {/* ===== EDIT MODE ===== */}
+          {/* EDIT MODE */}
           {editMode && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -373,26 +425,30 @@ export default function PromptDetailModal({
           )}
         </div>
 
-        {/* Footer actions */}
-        <div className="sticky bottom-0 px-5 py-4 border-t border-[#2a273b] bg-[#1a1828] flex items-center justify-end gap-3">
+        {/* Footer actions - responsive: stacked on mobile, inline on larger */}
+        <div className="sticky bottom-0 z-10 px-4 sm:px-5 py-3 sm:py-4 border-t border-[#2a273b] bg-gradient-to-t from-[#1a1828] to-transparent">
           {!editMode ? (
-            <>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               <button
                 onClick={onClose}
-                className="px-4 py-2 rounded-lg border border-[#3e3b4a] text-gray-300 hover:text-white hover:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
+                className="w-full sm:w-auto px-4 py-2 rounded-lg border border-[#3e3b4a] text-gray-300 hover:text-white hover:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
               >
                 Close
               </button>
-              <button
-                onClick={() => setEditMode(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#8B5CF6] hover:bg-[#7D49E0]"
-              >
-                <Pencil className="w-4 h-4" />
-                Update
-              </button>
-            </>
+
+              {/* Show update on small screens too if owner */}
+              {isOwner && (
+                <button
+                  onClick={() => setEditMode(true)}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#8B5CF6] hover:bg-[#7D49E0] text-white"
+                >
+                  <Pencil className="w-4 h-4" />
+                  Update
+                </button>
+              )}
+            </div>
           ) : (
-            <>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               <button
                 onClick={() => {
                   setForm({
@@ -404,19 +460,19 @@ export default function PromptDetailModal({
                   setNewFiles([]);
                   setEditMode(false);
                 }}
-                className="px-4 py-2 rounded-lg border border-[#3e3b4a] text-gray-300 hover:text-white hover:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
+                className="w-full sm:w-auto px-4 py-2 rounded-lg border border-[#3e3b4a] text-gray-300 hover:text-white hover:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSave}
                 disabled={saving}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#8B5CF6] hover:bg-[#7D49E0] disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#8B5CF6] hover:bg-[#7D49E0] disabled:opacity-60 disabled:cursor-not-allowed text-white"
               >
                 <Save className="w-4 h-4" />
                 {saving ? "Saving..." : "Save Changes"}
               </button>
-            </>
+            </div>
           )}
         </div>
       </div>

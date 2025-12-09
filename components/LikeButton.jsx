@@ -28,7 +28,6 @@ export default function LikeButton({ promptId, initialCount = 0 }) {
           setReady(true);
         }
       } catch (e) {
-        // swallow network errors; leave initial values
         console.error("LikeButton load error:", e);
       }
     })();
@@ -48,7 +47,6 @@ export default function LikeButton({ promptId, initialCount = 0 }) {
       });
 
       if (res.status === 401) {
-        // lightweight UX
         alert("Please log in to like prompts.");
         return;
       }
@@ -68,7 +66,6 @@ export default function LikeButton({ promptId, initialCount = 0 }) {
     }
   }
 
-  // disabled placeholder while loading initial state
   if (!ready) {
     return (
       <button
@@ -87,6 +84,7 @@ export default function LikeButton({ promptId, initialCount = 0 }) {
       onClick={toggleLike}
       disabled={loading}
       aria-pressed={liked}
+      aria-label={liked ? "Unlike prompt" : "Like prompt"}
       className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border transition ${
         liked ? "border-blue-500 text-blue-300" : "border-[#3e3b4a] text-gray-300"
       } hover:border-[#8B5CF6] hover:text-white`}

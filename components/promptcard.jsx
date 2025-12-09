@@ -1,3 +1,4 @@
+// components/PromptCard.jsx
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -8,12 +9,22 @@ import {
   MoreHorizontal,
   Pencil,
   Trash2,
-  Heart,
 } from "lucide-react";
 import LikeButton from "@/components/LikeButton";
 import ShareMenu from "@/components/ShareMenu";
 
-
+/**
+ * PromptCard
+ *
+ * Props:
+ *  - id, title, category, visibility, promptSnippet, fullPrompt, imageUrl
+ *  - authorName, authorImageUrl
+ *  - likes, showLikeCount
+ *  - onUpdate (optional) -> function to call when owner wants to edit
+ *  - onDelete (optional) -> function to call when owner wants to delete
+ *  - onDetails (optional)
+ *  - isOwner (optional boolean) - whether the current user owns this prompt
+ */
 const PromptCard = ({
   id,
   title,
@@ -25,17 +36,19 @@ const PromptCard = ({
   authorName,
   authorImageUrl,
   likes = 0,
-  showLikeCount = false,
   onUpdate,
   onDelete,
   onDetails,
+  isOwner = false,
 }) => {
   const VisibilityIcon = visibility === "public" ? Globe : Lock;
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(fullPrompt || promptSnippet || "");
-    } catch {}
+    } catch {
+      // ignore
+    }
   };
 
   // dropdown menu
@@ -56,6 +69,9 @@ const PromptCard = ({
       ? `${window.location.origin}/public-prompts?prompt=${encodeURIComponent(id)}`
       : "";
 
+  // Show kebab if the card belongs to the user OR if handlers were provided.
+  const shouldShowKebab = Boolean(isOwner || onUpdate || onDelete);
+
   return (
     <article className="flex flex-col bg-[#1a1828] rounded-2xl border border-[#2a273b] overflow-hidden transition-all duration-300 ease-in-out hover:shadow-2xl hover:shadow-[#8B5CF6]/10 hover:-translate-y-1">
       {/* Image */}
@@ -70,9 +86,8 @@ const PromptCard = ({
           }}
         />
         <span
-          className={`absolute top-4 left-4 inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${
-            visibility === "public" ? "bg-blue-600/90 text-white" : "bg-[#24223A]/90 text-gray-300"
-          }`}
+          className={`absolute top-4 left-4 inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${visibility === "public" ? "bg-blue-600/90 text-white" : "bg-[#24223A]/90 text-gray-300"
+            }`}
         >
           <VisibilityIcon className="w-3.5 h-3.5 mr-1.5" />
           {visibility === "public" ? "Public" : "Private"}
@@ -81,18 +96,11 @@ const PromptCard = ({
 
       {/* Content */}
       <div className="flex flex-col flex-grow p-5">
-        {/* Category + optional like count */}
+        {/* Category*/}
         <div className="flex justify-between items-center mb-2">
           <span className="inline-block bg-[#24223A] text-[#8B5CF6] text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
             {category || "General"}
           </span>
-
-          {showLikeCount && typeof likes === "number" && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-300">
-              <Heart className="w-3.5 h-3.5" />
-              {Math.max(0, likes)}
-            </span>
-          )}
         </div>
 
         {/* Title */}
@@ -132,54 +140,62 @@ const PromptCard = ({
           </div>
 
           <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              onClick={() => setOpen((v) => !v)}
-              className="p-2 rounded-lg border border-[#3e3b4a] text-gray-300 hover:text-white hover:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
-              aria-haspopup="menu"
-              aria-expanded={open}
-              aria-label="More actions"
-            >
-              <MoreHorizontal className="w-4 h-4" />
-            </button>
+            {shouldShowKebab ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setOpen((v) => !v)}
+                  className="p-2 rounded-lg border border-[#3e3b4a] text-gray-300 hover:text-white hover:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
+                  aria-haspopup="menu"
+                  aria-expanded={open}
+                  aria-label="More actions"
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </button>
 
-            {open && (
-              <div className="absolute right-0 mt-2 w-40 rounded-xl border border-[#3e3b4a] bg-[#1f1b30] shadow-lg z-20">
-                {onUpdate && (
-                  <button
-                    role="menuitem"
-                    onClick={() => {
-                      setOpen(false);
-                      onUpdate();
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-200 hover:bg-[#2a253f] rounded-lg"
-                  >
-                    <Pencil className="w-4 h-4 text-[#8B5CF6]" />
-                    Update
-                  </button>
+                {open && (
+                  <div className="absolute right-0 mt-2 w-44 rounded-xl border border-[#3e3b4a] bg-[#1f1b30] shadow-lg z-20">
+                    {/* Update action: shown for owners; disabled when no handler */}
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        if (!onUpdate) return;
+                        setOpen(false);
+                        onUpdate();
+                      }}
+                      disabled={!onUpdate}
+                      className={`w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg ${onUpdate ? "text-gray-200 hover:bg-[#2a253f]" : "text-gray-500 cursor-not-allowed bg-transparent"}`}
+                      aria-disabled={!onUpdate}
+                      title={onUpdate ? "Update prompt" : "Update unavailable"}
+                    >
+                      <Pencil className={`w-4 h-4 ${onUpdate ? "text-[#8B5CF6]" : "text-gray-400"}`} />
+                      Update
+                    </button>
+
+                    {/* Delete action: shown for owners; disabled when no handler */}
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        if (!onDelete) return;
+                        setOpen(false);
+                        onDelete();
+                      }}
+                      disabled={!onDelete}
+                      className={`w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg ${onDelete ? "text-red-300 hover:bg-[#2a253f]" : "text-gray-500 cursor-not-allowed bg-transparent"}`}
+                      aria-disabled={!onDelete}
+                      title={onDelete ? "Delete prompt" : "Delete unavailable"}
+                    >
+                      <Trash2 className={`w-4 h-4 ${onDelete ? "text-red-400" : "text-gray-400"}`} />
+                      Delete
+                    </button>
+                  </div>
                 )}
-                {onDelete && (
-                  <button
-                    role="menuitem"
-                    onClick={() => {
-                      setOpen(false);
-                      onDelete();
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-300 hover:bg-[#2a253f] rounded-lg"
-                  >
-                    <Trash2 className="w-4 h-4 text-red-400" />
-                    Delete
-                  </button>
-                )}
-              </div>
-            )}
+              </>
+            ) : null}
           </div>
         </div>
 
-        {/* Footer actions
-            - public: ShareMenu | Details | LikeButton
-            - private: Details only
-        */}
+        {/* Footer actions */}
         <div className="flex items-center space-x-3 pt-4 border-t border-[#2a273b] mt-auto">
           {visibility === "public" ? (
             <>

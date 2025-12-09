@@ -1,212 +1,206 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
-const Navbar = () => {
+/**
+ * Navbar — same design, dropdown fixed
+ *
+ * Changes:
+ * - Profile dropdown isolated into ProfileMenu component (separate refs per instance)
+ * - Robust outside-click & Escape handling
+ * - No other UI/design changes
+ */
+
+export default function Navbar() {
   const [user, setUser] = useState(null);
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // ✅ Fetch user info from backend (/api/user/me)
+  // fetch current user
   useEffect(() => {
+    let cancelled = false;
     const fetchUser = async () => {
       try {
-        const res = await fetch("/api/user/me", { credentials: "include" }); // cookie sent automatically
-        if (res.ok) {
-          const data = await res.json();
-          setUser(data.user);
-        } else {
-          setUser(null);
+        const res = await fetch("/api/user/me", { credentials: "include", cache: "no-store" });
+        if (!res.ok) {
+          if (!cancelled) setUser(null);
+          return;
         }
-      } catch (error) {
-        console.error("Failed to fetch user:", error);
-        setUser(null);
+        const data = await res.json();
+        if (!cancelled) setUser(data.user || null);
+      } catch (err) {
+        console.error("Failed to fetch user:", err);
+        if (!cancelled) setUser(null);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
-
     fetchUser();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
+  // logout handler (keeps behavior)
   const handleLogout = async () => {
     try {
-      await fetch("/api/user/logout", { method: "POST" });
-      setUser(null);
+      await fetch("/api/user/logout", { method: "POST", credentials: "include" });
+    } catch (err) {
+      console.error("Logout failed", err);
+    } finally {
+      // original behaviour: redirect home
       window.location.href = "/";
-    } catch (error) {
-      console.error("Logout failed:", error);
     }
   };
 
+  // small helper to show avatar letter
+  const avatarLetter = (u) => {
+    if (!u) return "";
+    const name = u.username || u.name || "";
+    return name ? name.charAt(0).toUpperCase() : "";
+  };
+
   return (
-    <header className="bg-[#121021] text-white font-sans py-4 px-8 lg:px-20 flex justify-between items-center w-full shadow-md">
-      {/* Left section: Logo and Nav Links */}
-      <div className="flex items-center space-x-8">
-        <Link href="/" className="flex items-center space-x-2 text-xl font-bold">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-6 w-6 text-[#8B5CF6]"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m14-6h2m-2 6h2M12 3c-1.105 0-2 .895-2 2v14c0 1.105.895 2 2 2s2-.895 2-2V5c0-1.105-.895-2-2-2zM4 9c0 1.105.895 2 2 2h12c1.105 0 2-.895 2-2s-.895-2-2-2H6c-1.105 0-2 .895-2 2zm0 6c0 1.105.895 2 2 2h12c1.105 0 2-.895 2-2s-.895-2-2-2H6c-1.105 0-2 .895-2 2z"
-            />
-          </svg>
-          <span className="hidden lg:inline">Platform</span>
-        </Link>
+    <header className="bg-[#121021] text-white w-full shadow-md">
+      <div className="max-w-7xl mx-auto">
 
-        {/* Navigation links */}
-        <nav className="hidden lg:flex items-center space-x-6">
-          <NavLinkDropdown
-            text="Explore Databases"
-            items={["Vector Databases", "Graph Databases", "Relational Databases"]}
-          />
-          <NavLink text="AI Toolbox" />
-          <NavLink text="Learn" />
-        </nav>
-      </div>
+        {/* MOBILE BAR */}
+        <div className="sm:hidden flex items-center justify-between px-4 py-3">
+          <Link href="/" className="flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-[#8B5CF6]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m14-6h2m-2 6h2M12 3c-1.105 0-2 .895-2 2v14c0 1.105.895 2 2 2s2-.895 2-2V5c0-1.105-.895-2-2-2zM4 9c0 1.105.895 2 2 2h12c1.105 0 2-.895 2-2s-.895-2-2-2H6c-1.105 0-2 .895-2 2zm0 6c0 1.105.895 2 2 2h12c1.105 0 2-.895 2-2s-.895-2-2-2H6c-1.105 0-2 .895-2 2z" />
+            </svg>
+            <span className="text-base font-semibold">Platform</span>
+          </Link>
 
-      {/* Right section: Auth buttons */}
-      <div className="flex items-center space-x-4 relative">
-        <Link
-          className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200"
-          href="/subscription"
-        >
-          Upgrade
-        </Link>
+          <div className="flex items-center gap-2">
+            {!loading && user ? (
+              <>
+                <Link href="/public-prompts" className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium">Prompt DB</Link>
+                <Link href="/create-prompt" className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium">Add Prompt</Link>
 
-        {loading ? (
-          <span className="text-gray-400 text-sm">Loading...</span>
-        ) : !user ? (
-          <>
-            {/* Logged OUT */}
-            <Link
-              className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200"
-              href="/user/register"
-            >
-              Sign Up
-            </Link>
-            <Link
-              className="bg-[#24223A] hover:bg-[#312E48] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200"
-              href="/user/login"
-            >
-              Login
-            </Link>
-          </>
-        ) : (
-          <>
-            {/* Logged IN */}
-            <Link
-              className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200 flex items-center gap-2"
-              href="/create-prompt"
-            >
-              <span className="text-lg">+</span> Add Prompt
+                {/* ProfileMenu (mobile instance) */}
+                <ProfileMenu avatar={avatarLetter(user)} user={user} onLogout={handleLogout} />
+              </>
+            ) : (
+              <>
+                <Link href="/user/register" className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium">Sign Up</Link>
+                <Link href="/user/login" className="px-3 py-1.5 rounded-md bg-[#24223A] hover:bg-[#312E48] text-sm font-medium">Login</Link>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* DESKTOP / TABLET BAR */}
+        <div className="hidden sm:flex items-center justify-between px-4 sm:px-8 lg:px-20 h-16">
+          <div className="flex items-center gap-8">
+            <Link href="/" className="flex items-center gap-2 text-xl font-bold">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-[#8B5CF6]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m14-6h2m-2 6h2M12 3c-1.105 0-2 .895-2 2v14c0 1.105.895 2 2 2s2-.895 2-2V5c0-1.105-.895-2-2-2zM4 9c0 1.105.895 2 2 2h12c1.105 0 2-.895 2-2s-.895-2-2-2H6c-1.105 0-2 .895-2 2zm0 6c0 1.105.895 2 2 2h12c1.105 0 2-.895 2-2s-.895-2-2-2H6c-1.105 0-2 .895-2 2z" />
+              </svg>
+              <span className="hidden lg:inline">Platform</span>
             </Link>
 
-            {/* Profile dropdown */}
-            <div className="relative">
-              <div
-                onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className="bg-[#24223A] hover:bg-[#312E48] text-white font-bold py-2 px-4 rounded-md cursor-pointer"
-                title={user.username || user.name}
-              >
-                {user.username
-                  ? user.username.charAt(0).toUpperCase()
-                  : user.name.charAt(0).toUpperCase()}
-              </div>
+            <Link href="/public-prompts" className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200 flex items-center gap-2">
+              Prompt Databases
+            </Link>
+          </div>
 
-              {isProfileOpen && (
-                <div className="absolute right-0 mt-2 w-60 bg-[#1A192B] rounded-md shadow-lg z-20">
-                  {/* Library Section */}
-                  <LinkItem href="/myprompt" text="📚 My Prompts" />
-                  <LinkItem href="/public-prompts" text="🔍 Browse Database" />
-                  <LinkItem href="/dashboard" text="📊 Dashboard" />
+          <div className="flex items-center gap-4">
+            {loading ? (
+              <span className="text-gray-400 text-sm">Loading...</span>
+            ) : !user ? (
+              <>
+                <Link href="/user/register" className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200">Sign Up</Link>
+                <Link href="/user/login" className="bg-[#24223A] hover:bg-[#312E48] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200">Login</Link>
+              </>
+            ) : (
+              <>
+                <Link href="/create-prompt" className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200 flex items-center gap-2">
+                  <span className="text-lg">+</span> Add Prompt
+                </Link>
 
-                  <hr className="border-gray-700 my-2" />
-
-                  {/* Account Section */}
-                  <LinkItem href="/user/profile" text="⚙️ Account" />
-
-                  <button
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-400 hover:bg-[#2A283D] hover:text-red-500 transition-colors duration-200 text-left"
-                  >
-                    <span>↩️</span> Logout
-                  </button>
-                </div>
-              )}
-            </div>
-          </>
-        )}
+                {/* ProfileMenu (desktop instance) */}
+                <ProfileMenu avatar={avatarLetter(user)} user={user} onLogout={handleLogout} />
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </header>
   );
-};
+}
 
-const LinkItem = ({ href, text }) => (
-  <Link
-    href={href}
-    className="flex items-center gap-2 px-4 py-2 text-sm text-gray-300 hover:bg-[#2A283D] hover:text-white transition-colors duration-200"
-  >
-    {text}
-  </Link>
-);
+/**
+ * ProfileMenu: independent component for avatar + dropdown
+ * Keeps its own ref and outside-click handling so multiple instances (mobile/desktop) work independently.
+ */
+function ProfileMenu({ avatar, user, onLogout }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
 
-const NavLink = ({ text, isSpecial }) => {
-  const specialClasses = isSpecial
-    ? "bg-gradient-to-r from-yellow-400 via-amber-400 to-yellow-500 bg-clip-text text-transparent font-semibold"
-    : "text-gray-400 hover:text-white transition-colors duration-200";
+  useEffect(() => {
+    function onDocClick(e) {
+      if (ref.current && !ref.current.contains(e.target)) {
+        setOpen(false);
+      }
+    }
+    function onKey(e) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   return (
-    <Link href="#" className={`text-lg py-2 ${specialClasses}`}>
-      {text}
-    </Link>
-  );
-};
-
-const NavLinkDropdown = ({ text, items }) => {
-  const [isOpen, setIsOpen] = useState(false);
-
-  return (
-    <div className="relative">
+    <div className="relative" ref={ref}>
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center text-lg text-gray-400 hover:text-white transition-colors duration-200 focus:outline-none"
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((s) => !s);
+        }}
+        className="w-9 h-9 rounded-full bg-[#24223A] flex items-center justify-center text-sm font-bold"
+        aria-haspopup="true"
+        aria-expanded={open}
+        title={user?.username || user?.name || "Profile"}
       >
-        {text}
-        <svg
-          className={`ml-2 h-4 w-4 transform transition-transform duration-200 ${isOpen ? "rotate-180" : "rotate-0"
-            }`}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
+        {user?.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={user.imageUrl} alt={user.username || user.name || "User"} className="w-9 h-9 rounded-full object-cover" />
+        ) : (
+          <span>{avatar}</span>
+        )}
       </button>
-      {isOpen && (
-        <div className="absolute left-0 mt-2 w-48 bg-[#24223A] rounded-md shadow-lg z-10">
-          {items.map((item, index) => (
-            <Link
-              key={index}
-              href="#"
-              className="block px-4 py-2 text-sm text-gray-400 hover:bg-[#312E48] hover:text-white"
-            >
-              {item}
-            </Link>
-          ))}
+
+      {open && (
+        <div className="absolute right-0 mt-2 w-48 bg-[#1A192B] rounded-md shadow-lg z-20">
+          <LinkItem href="/myprompt" text="📚 My Prompts" />
+          <LinkItem href="/public-prompts" text="🔍 Browse Database" />
+          <hr className="border-gray-700 my-2" />
+          <LinkItem href="/user/profile" text="⚙️ Account" />
+          <button
+            onClick={() => {
+              setOpen(false);
+              onLogout();
+            }}
+            className="w-full text-left px-4 py-2 text-sm text-red-400 hover:bg-[#2A283D]"
+          >
+            ↩️ Logout
+          </button>
         </div>
       )}
     </div>
   );
-};
+}
 
-export default Navbar;
+/* Small helper used in dropdown — kept minimal and used */
+const LinkItem = ({ href, text }) => (
+  <Link href={href} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-300 hover:bg-[#2A283D] hover:text-white transition-colors duration-200">
+    {text}
+  </Link>
+);

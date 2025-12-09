@@ -25,6 +25,9 @@ export default function PublicPromptsPage() {
   const [modalMode, setModalMode] = useState("view");
   const [selectedPrompt, setSelectedPrompt] = useState(null);
 
+  // small-screen filter toggle
+  const [showFilters, setShowFilters] = useState(false);
+
   useEffect(() => {
     (async () => {
       try {
@@ -131,100 +134,206 @@ export default function PublicPromptsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#121021] text-white py-8 px-4 sm:px-8 lg:px-20">
+    <div className="min-h-screen bg-[#0f0f17] text-white py-8 px-4 sm:px-8 lg:px-16">
       <div className="max-w-7xl mx-auto">
         <header className="mb-6">
-          <h1 className="text-4xl font-extrabold">Public Prompts</h1>
-          <p className="text-gray-400 mt-1">
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Public Prompts</h1>
+          <p className="text-gray-400 mt-1 max-w-2xl">
             Browse, search, sort, like, and share prompts from the community.
           </p>
         </header>
 
+        {/* SEARCH + FILTERS */}
         <form
           onSubmit={newSearch}
-          className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-6"
+          className="mb-6"
+          aria-label="Search and filters"
         >
-          <div className="flex gap-3 flex-1 items-end flex-wrap">
-            <div className="flex-1 relative min-w-[240px]">
-              <input
-                type="text"
-                className="w-full rounded-lg bg-[#1a1828] border border-[#2a273b] px-10 py-2 text-gray-200 outline-none focus:ring-2 focus:ring-[#8B5CF6]"
-                placeholder="Search by title…"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-              />
-              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          {/* Use a wrapping flex with min-w-0 so children can shrink properly */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {/* Search box (flexible) */}
+            <div className="flex gap-3 items-center w-full">
+              <div className="relative flex-1 min-w-0">
+                <input
+                  type="text"
+                  aria-label="Search prompts by title"
+                  className="w-full min-w-0 rounded-lg bg-[#111017] border border-[#23212a] px-10 py-3 text-gray-200 placeholder:text-gray-500 outline-none focus:ring-2 focus:ring-[#8B5CF6]"
+                  placeholder="Search by title…"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                />
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              </div>
+
+              {/* mobile-only controls */}
+              <div className="flex gap-2 sm:hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowFilters((s) => !s)}
+                  className="px-3 py-2 rounded-lg bg-[#1e1b2a] border border-[#2a273b] text-gray-200"
+                  aria-expanded={showFilters}
+                  aria-controls="mobile-filters"
+                >
+                  Filters
+                </button>
+
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700"
+                >
+                  Apply
+                </button>
+              </div>
             </div>
 
-            <select
-              id="perPage"
-              className="rounded-lg bg-[#1a1828] border border-[#2a273b] px-3 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6]"
-              value={perPage}
-              onChange={onPerPageChange}
-            >
-              <option value={20}>Items per page: 20</option>
-              <option value={30}>Items per page: 30</option>
-              <option value={50}>Items per page: 50</option>
-            </select>
+            {/* Desktop filters (shrink-to-fit) */}
+            <div className="hidden sm:flex items-center gap-3 flex-shrink-0">
+              <select
+                id="perPage"
+                className="rounded-lg bg-[#111017] border border-[#23212a] px-2 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6] max-w-[170px]"
+                value={perPage}
+                onChange={onPerPageChange}
+                aria-label="Items per page"
+              >
+                <option value={20}>20 prompts / page</option>
+                <option value={30}>30 prompts / page</option>
+                <option value={50}>50 prompts / page</option>
+              </select>
 
-            <select
-              id="category"
-              className="rounded-lg bg-[#1a1828] border border-[#2a273b] px-3 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6]"
-              value={category}
-              onChange={(e) => {
-                setCategory(e.target.value);
-                setSampledFirstPage(true);
-                setCursor(0);
-              }}
-              disabled={catLoading}
-            >
-              <option value="">
-                {catLoading ? "Loading categories…" : "All categories"}
-              </option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              <select
+                id="category"
+                className="rounded-lg bg-[#111017] border border-[#23212a] px-2 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6] max-w-[220px]"
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setSampledFirstPage(true);
+                  setCursor(0);
+                }}
+                disabled={catLoading}
+                aria-label="Filter by category"
+              >
+                <option value="">
+                  {catLoading ? "Loading categories…" : "All categories"}
                 </option>
-              ))}
-            </select>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              id="sort"
-              className="rounded-lg bg-[#1a1828] border border-[#2a273b] px-3 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6]"
-              value={sort}
-              onChange={(e) => {
-                setSort(e.target.value);
-                setSampledFirstPage(true);
-                setCursor(0);
-              }}
-            >
-              <option value="recent">Most Recent</option>
-              <option value="likes">Most Liked</option>
-            </select>
+              <select
+                id="sort"
+                className="rounded-lg bg-[#111017] border border-[#23212a] px-2 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6] max-w-[160px]"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value);
+                  setSampledFirstPage(true);
+                  setCursor(0);
+                }}
+                aria-label="Sort prompts"
+              >
+                <option value="recent">Most Recent</option>
+                <option value="likes">Most Liked</option>
+              </select>
+
+              <button
+                type="submit"
+                className="rounded-lg px-4 py-2 bg-blue-600 hover:bg-blue-700"
+                aria-label="Apply filters"
+              >
+                Apply
+              </button>
+            </div>
           </div>
 
-          <button
-            type="submit"
-            className="rounded-lg px-4 py-2 bg-blue-600 hover:bg-blue-700"
-          >
-            Apply
-          </button>
+          {/* Mobile filters panel (collapsible) */}
+          {showFilters && (
+            <div id="mobile-filters" className="mt-4 grid grid-cols-1 gap-3 sm:hidden">
+              <select
+                id="mobile-perPage"
+                className="rounded-lg bg-[#111017] border border-[#23212a] px-3 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6]"
+                value={perPage}
+                onChange={onPerPageChange}
+                aria-label="Items per page"
+              >
+                <option value={20}>20 prompts / page</option>
+                <option value={30}>30 prompts / page</option>
+                <option value={50}>50 prompts / page</option>
+              </select>
+
+              <select
+                id="mobile-category"
+                className="rounded-lg bg-[#111017] border border-[#23212a] px-3 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6]"
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setSampledFirstPage(true);
+                  setCursor(0);
+                }}
+                disabled={catLoading}
+                aria-label="Filter by category"
+              >
+                <option value="">
+                  {catLoading ? "Loading categories…" : "All categories"}
+                </option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                id="mobile-sort"
+                className="rounded-lg bg-[#111017] border border-[#23212a] px-3 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6]"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value);
+                  setSampledFirstPage(true);
+                  setCursor(0);
+                }}
+                aria-label="Sort prompts"
+              >
+                <option value="recent">Most Recent</option>
+                <option value="likes">Most Liked</option>
+              </select>
+
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="flex-1 rounded-lg px-4 py-2 bg-blue-600 hover:bg-blue-700"
+                  aria-label="Apply filters"
+                >
+                  Apply
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowFilters(false)}
+                  className="px-4 py-2 rounded-lg border border-[#23212a] text-gray-300"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          )}
         </form>
 
+        {/* CONTENT */}
         {loading && cursor === 0 ? (
-          <div className="flex items-center gap-3 text-blue-700">
+          <div className="flex items-center gap-3 text-blue-500">
             <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-blue-300 border-t-transparent" />
             <span className="text-sm">Loading…</span>
           </div>
         ) : prompts.length === 0 ? (
-          <p className="text-sm text-slate-300 bg-slate-900/30 border border-slate-700/40 rounded-lg px-3 py-2">
+          <div className="text-sm text-slate-300 bg-slate-900/30 border border-slate-700/40 rounded-lg px-3 py-6">
             No public prompts found.
-          </p>
+          </div>
         ) : (
           <>
             <section
               aria-label="Prompts"
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"
+              className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-6"
             >
               {prompts.map((p) => (
                 <PromptCard
@@ -249,7 +358,8 @@ export default function PublicPromptsPage() {
               {hasMore ? (
                 <button
                   onClick={loadNext}
-                  className="px-4 py-2 rounded-lg bg-[#1F1B2E] hover:bg-[#2A2438] border border-[#2a273b]"
+                  className="px-4 py-2 rounded-lg bg-[#1F1B2E] hover:bg-[#2A2438] border border-[#2a273b] text-gray-200"
+                  aria-label="Load next page"
                 >
                   {loading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -258,7 +368,7 @@ export default function PublicPromptsPage() {
                   )}
                 </button>
               ) : (
-                <span className="text-sm text-gray-500">No more results.</span>
+                <span className="text-sm text-gray-400">No more results.</span>
               )}
             </div>
           </>
@@ -271,6 +381,7 @@ export default function PublicPromptsPage() {
         prompt={selectedPrompt}
         onClose={closeModal}
         onSaved={onSaved}
+        isOwner={false}
       />
     </div>
   );

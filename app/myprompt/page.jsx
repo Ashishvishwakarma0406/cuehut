@@ -86,7 +86,7 @@ export default function MyPromptsPage() {
         setPrompts(list);
       } catch (err) {
         console.error("Error fetching prompts:", err);
-        setError(err.message);
+        setError(err.message || "Failed to fetch prompts");
       } finally {
         setLoading(false);
       }
@@ -139,18 +139,19 @@ export default function MyPromptsPage() {
     setSelected(updated);
   };
 
-  // UI fallback
+  // UI fallback - loading
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#121021] flex justify-center items-center">
+      <div className="min-h-screen bg-[#121021] flex justify-center items-center p-6">
         <Loader2 className="w-12 h-12 text-[#8B5CF6] animate-spin" />
       </div>
     );
   }
 
+  // UI fallback - error
   if (error) {
     return (
-      <div className="min-h-screen bg-[#121021] text-white flex flex-col gap-4 justify-center items-center">
+      <div className="min-h-screen bg-[#121021] text-white flex flex-col gap-4 justify-center items-center p-6">
         <p className="text-red-400">{error}</p>
         <button
           onClick={() => router.push("/user/login")}
@@ -170,12 +171,11 @@ export default function MyPromptsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#121021] text-white py-10 px-4 sm:px-8 lg:px-20">
+    <div className="min-h-screen bg-[#121021] text-white py-8 px-4 sm:px-8 lg:px-20">
       <div className="max-w-7xl mx-auto">
-
-        {/* Tabs */}
+        {/* Header + tabs */}
         <div className="mb-8">
-          <h1 className="text-4xl font-extrabold mb-5">
+          <h1 className="text-3xl sm:text-4xl font-extrabold mb-4">
             {activeView === "public"
               ? "My Public Prompts"
               : activeView === "private"
@@ -185,23 +185,27 @@ export default function MyPromptsPage() {
               : "My Prompts"}
           </h1>
 
-          <div className="flex gap-4 mb-3 flex-wrap">
+          {/* horizontally scrollable tab bar on small screens */}
+          <div
+            className="flex gap-3 mb-3 overflow-x-auto pb-1"
+            role="tablist"
+            aria-label="Prompt views"
+          >
             {filterButtons.map((btn) => (
               <button
                 key={btn.key}
                 onClick={() => setActiveView(btn.key)}
-                className={`px-6 py-2 rounded-lg transition ${
-                  activeView === btn.key
-                    ? "bg-[#8B5CF6] text-white"
-                    : "bg-[#1F1B2E] text-gray-300 hover:bg-[#2A2438]"
-                }`}
+                role="tab"
+                aria-selected={activeView === btn.key}
+                className={`flex-shrink-0 px-4 py-2 rounded-lg transition
+                  ${activeView === btn.key ? "bg-[#8B5CF6] text-white" : "bg-[#1F1B2E] text-gray-300 hover:bg-[#2A2438]"}`}
               >
                 {btn.label}
               </button>
             ))}
           </div>
 
-          <p className="text-gray-400">
+          <p className="text-gray-400 text-sm">
             {prompts.length
               ? `${prompts.length} prompt${prompts.length === 1 ? "" : "s"}`
               : "No prompts found"}
@@ -210,7 +214,7 @@ export default function MyPromptsPage() {
 
         {/* Empty state */}
         {prompts.length === 0 ? (
-          <div className="text-center py-16">
+          <div className="text-center py-12 sm:py-16">
             <p className="text-gray-400 mb-6">
               {activeView === "liked"
                 ? "You haven't liked any prompts yet."
@@ -218,15 +222,18 @@ export default function MyPromptsPage() {
             </p>
 
             {activeView !== "liked" && (
-              <a
-                href="/create-prompt/submitprompt"
-                className="px-6 py-3 bg-[#8B5CF6] hover:bg-[#7D49E0] rounded-lg"
-              >
-                Create Your First Prompt
-              </a>
+              <div className="flex justify-center">
+                <a
+                  href="/create-prompt/submitprompt"
+                  className="inline-flex items-center justify-center px-6 py-3 bg-[#8B5CF6] hover:bg-[#7D49E0] rounded-lg text-sm sm:text-base"
+                >
+                  Create Your First Prompt
+                </a>
+              </div>
             )}
           </div>
         ) : (
+          /* Grid: 1 / 2 / 3 / 4 columns depending on screen width */
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {prompts.map((p) => {
               const isOwn = userId && p.ownerId === userId;
