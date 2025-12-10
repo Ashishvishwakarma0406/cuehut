@@ -123,13 +123,13 @@ export default function Footer() {
                     <span className="whitespace-nowrap">© 2025 The Prompt Index. All rights reserved.</span>
 
                     <div className="flex flex-wrap gap-4 justify-center sm:justify-end">
-                        <a href="#" className="hover:text-white">
+                        <a href="/legal" className="hover:text-white">
                             Privacy Policy
                         </a>
                         <a href="/legal" className="hover:text-white">
                             Terms of Service
                         </a>
-                        <a href="#" className="hover:text-white">
+                        <a href="/legal" className="hover:text-white">
                             Cookie Preferences
                         </a>
                     </div>

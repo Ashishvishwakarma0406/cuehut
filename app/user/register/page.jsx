@@ -1,57 +1,104 @@
 // app/user/register/page.jsx
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { FaGoogle } from "react-icons/fa";
 
+
+/**
+ * Stable InputField — defined outside parent and memoized.
+ * Keeps focus stable and avoids re-creating the component each render.
+ */
+const InputField = React.memo(function InputField({
+    id,
+    label,
+    value,
+    setValue,
+    type = "text",
+    placeholder = "",
+    helperText,
+    autoComplete,
+}) {
+    return (
+        <div>
+            <label htmlFor={id} className="block text-sm font-medium text-white mb-1">
+                {label}
+            </label>
+
+            <input
+                id={id}
+                name={id}
+                type={type}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                required
+                autoComplete={autoComplete}
+                className="w-full px-4 py-2 rounded-md bg-[#1a1828] border border-[#3e3b4a] 
+                   text-white focus:outline-none focus:ring-2 focus:ring-[#a083f2] transition"
+                placeholder={placeholder}
+            />
+
+            {helperText && <p className="mt-1 text-xs text-gray-500">{helperText}</p>}
+        </div>
+    );
+});
 
 const AccountCreationForm = () => {
-    const [step, setStep] = useState("form"); // "form" or "otp"
+    const [step, setStep] = useState("form");
     const [name, setName] = useState("");
     const [username, setUsername] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [confirmPassword, setConfirmPassword] = useState(""); // New state for confirm password
+    const [confirmPassword, setConfirmPassword] = useState("");
     const [otp, setOtp] = useState("");
     const [msg, setMsg] = useState("");
     const [error, setError] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const router = useRouter();
 
-
+    // Use useCallback wrappers for setter functions passed down so props are stable
+    const setNameCb = useCallback((v) => setName(v), []);
+    const setUsernameCb = useCallback((v) => setUsername(v), []);
+    const setEmailCb = useCallback((v) => setEmail(v), []);
+    const setPasswordCb = useCallback((v) => setPassword(v), []);
+    const setConfirmPasswordCb = useCallback((v) => setConfirmPassword(v), []);
+    const setOtpCb = useCallback((v) => setOtp(v), []);
 
     const handleSendOtp = async (e) => {
         e.preventDefault();
         setError("");
         setMsg("");
+
         if (!name || !email || !username || !password || !confirmPassword) {
-            setError("All fields are required.");
-            return;
+            return setError("All fields are required.");
         }
 
-        if (!/^[a-zA-Z0-9_-]+$/.test(username)) {
-            setError("Username can only contain letters, numbers, underscores (_) and hyphens (-).");
-            return false;
+        // Username must be 2-32 chars and only letters, numbers, underscores and hyphens
+        if (!/^[a-zA-Z0-9_-]{2,32}$/.test(username)) {
+            return setError(
+                "Allowed: letters, numbers, underscores, hyphens. 2–32 chars."
+            );
         }
 
         if (password !== confirmPassword) {
-            setError("Passwords do not match.");
-            return;
+            return setError("Passwords do not match.");
         }
 
         if (password.length < 6) {
-            setError("Password must be at least 6 characters long.");
-            return;
+            return setError("Password must be at least 6 characters long.");
         }
 
         setIsLoading(true);
+
         try {
             const res = await fetch("/api/user/send_register_otp", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email, username, name, password }),
             });
-            const data = await res.json();
+
+            const data = await res.json().catch(() => ({}));
             if (res.ok) {
                 setMsg(`OTP sent to ${email}`);
                 setStep("otp");
@@ -70,18 +117,20 @@ const AccountCreationForm = () => {
         e.preventDefault();
         setError("");
         setMsg("");
-        if (!otp) {
-            setError("Please enter the OTP.");
-            return;
-        }
+
+        if (!otp) return setError("Please enter the OTP.");
+
         setIsLoading(true);
+
         try {
             const res = await fetch("/api/user/verify_register_otp", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email, otp, name, username, password }),
             });
-            const data = await res.json();
+
+            const data = await res.json().catch(() => ({}));
+
             if (res.ok) {
                 setMsg("Registration successful! Redirecting...");
                 window.location.href = "/";
@@ -97,145 +146,125 @@ const AccountCreationForm = () => {
     };
 
     const renderForm = () => (
-        <form className="space-y-6 text-left" onSubmit={handleSendOtp}>
-            {/* Full Name Field */}
-            <div>
-                <label htmlFor="fullName" className="block text-sm font-medium text-white mb-1">
-                    Full Name
-                </label>
-                <input
-                    type="text"
-                    id="fullName"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full px-4 py-2 rounded-md bg-[#1a1828] border border-[#3e3b4a] text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#a083f2] transition-colors duration-200"
-                    placeholder=" "
-                    required
-                />
-            </div>
+        <form className="space-y-6" onSubmit={handleSendOtp}>
+            <InputField
+                id="fullName"
+                label="Full Name"
+                value={name}
+                setValue={setNameCb}
+                autoComplete="name"
+                placeholder=""
+            />
 
-            {/* Username Field */}
-            <div>
-                <label htmlFor="username" className="block text-sm font-medium text-white mb-1">
-                    Username
-                </label>
-                <input
-                    type="text"
-                    id="username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="w-full px-4 py-2 rounded-md bg-[#1a1828] border border-[#3e3b4a] text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#a083f2] transition-colors duration-200"
-                    placeholder=" "
-                    required
-                />
-                <p className="mt-1 text-xs text-gray-500">Only letters, numbers, underscores ( _ ) and hyphen ( - ) allowed</p>
-            </div>
+            <InputField
+                id="username"
+                label="Username"
+                value={username}
+                setValue={setUsernameCb}
+                helperText="Allowed: letters, numbers, underscores, hyphens. 2–32 chars."
+                autoComplete="username"
+                placeholder=""
+            />
 
-            {/* Email Field */}
-            <div>
-                <label htmlFor="email" className="block text-sm font-medium text-white mb-1">
-                    Email
-                </label>
-                <input
-                    type="email"
-                    id="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-4 py-2 rounded-md bg-[#1a1828] border border-[#3e3b4a] text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#a083f2] transition-colors duration-200"
-                    placeholder=" "
-                    required
-                />
-            </div>
+            <InputField
+                id="email"
+                label="Email"
+                type="email"
+                value={email}
+                setValue={setEmailCb}
+                autoComplete="email"
+                placeholder=""
+            />
 
-            {/* Password Field */}
-            <div>
-                <label htmlFor="password" className="block text-sm font-medium text-white mb-1">
-                    Password
-                </label>
-                <input
-                    type="password"
-                    id="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-4 py-2 rounded-md bg-[#1a1828] border border-[#3e3b4a] text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#a083f2] transition-colors duration-200"
-                    placeholder=" "
-                    required
-                />
-                <p className="mt-1 text-xs text-gray-500">Minimum 6 characters</p>
-            </div>
+            <InputField
+                id="password"
+                label="Password"
+                type="password"
+                value={password}
+                setValue={setPasswordCb}
+                helperText="Minimum 6 characters"
+                autoComplete="new-password"
+                placeholder=""
+            />
 
-            {/* Confirm Password Field */}
-            <div>
-                <label htmlFor="confirmPassword" className="block text-sm font-medium text-white mb-1">
-                    Confirm Password
-                </label>
-                <input
-                    type="password"
-                    id="confirmPassword"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full px-4 py-2 rounded-md bg-[#1a1828] border border-[#3e3b4a] text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#a083f2] transition-colors duration-200"
-                    placeholder=" "
-                    required
-                />
-            </div>
+            <InputField
+                id="confirmPassword"
+                label="Confirm Password"
+                type="password"
+                value={confirmPassword}
+                setValue={setConfirmPasswordCb}
+                autoComplete="new-password"
+                placeholder=""
+            />
 
-            {/* Checkbox */}
-            <div className="flex items-center space-x-2">
-                <input
-                    type="checkbox"
-                    id="newsletter"
-                    className="h-4 w-4 text-[#a083f2] rounded border-[#3e3b4a] bg-[#1a1828] focus:ring-[#a083f2]"
-                />
-                <label htmlFor="newsletter" className="text-sm text-gray-400">
-                    Subscribe to our newsletter for weekly prompts, tips, and updates.
-                </label>
-            </div>
-
-            {/* Submit Button */}
             <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 font-semibold text-lg bg-[#a083f2] text-white rounded-md transition-transform hover:scale-105 duration-200 disabled:opacity-50"
+                className="w-full py-3 font-semibold text-lg bg-[#a083f2] text-white rounded-md
+                   transition-transform hover:scale-105 disabled:opacity-50"
             >
                 {isLoading ? "Sending OTP..." : "Create Account"}
             </button>
 
-            {/* Login Link */}
+            {/* divider */}
+            <div className="my-6 flex items-center gap-3">
+                <hr className="flex-grow border-t border-[#3e3b4a]" />
+                <span className="text-xs text-gray-400">or</span>
+                <hr className="flex-grow border-t border-[#3e3b4a]" />
+            </div>
+
+            <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => {
+                    // Start Google OAuth login/registration
+                    try {
+                        // Redirect to backend OAuth route
+                        window.location.href = "/api/auth/";
+                    } catch {
+                        /* silently ignore */
+                    }
+                }}
+                className="w-full py-3 font-semibold text-lg bg-[#a083f2] text-white 
+               rounded-md flex items-center justify-center gap-3 
+               hover:scale-105 transition-transform disabled:opacity-50"
+                aria-label="Continue with Google"
+            >
+                <FaGoogle className="w-5 h-5" />
+                <span>Sign Up with Google</span>
+            </button>
+
+
+
             <div className="text-center text-sm text-gray-400">
-                Already have an account? <a href="#" className="font-medium text-[#a083f2] hover:underline">Login here</a>
+                Already have an account?{" "}
+                <a href="/user/login" className="text-[#a083f2] hover:underline">
+                    Login here
+                </a>
             </div>
         </form>
     );
 
     const renderOtp = () => (
-        <form className="space-y-6 text-left" onSubmit={handleVerifyOtp}>
-            <div className="text-center mb-4">
+        <form className="space-y-6" onSubmit={handleVerifyOtp}>
+            <div className="text-center mb-2">
                 <p className="text-sm text-gray-400">An OTP has been sent to your email.</p>
-                <p className="text-sm font-bold text-white mt-1">{msg}</p>
+                {msg && <p className="text-sm font-bold text-white mt-1">{msg}</p>}
             </div>
 
-            {/* OTP Field */}
-            <div>
-                <label htmlFor="otp" className="block text-sm font-medium text-white mb-1">
-                    Enter OTP
-                </label>
-                <input
-                    type="text"
-                    id="otp"
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value)}
-                    className="w-full px-4 py-2 rounded-md bg-[#1a1828] border border-[#3e3b4a] text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#a083f2] transition-colors duration-200"
-                    placeholder=" "
-                    required
-                />
-            </div>
+            <InputField
+                id="otp"
+                label="Enter OTP"
+                value={otp}
+                setValue={setOtpCb}
+                autoComplete="one-time-code"
+            />
 
-            {/* Verify OTP Button */}
             <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 font-semibold text-lg bg-[#a083f2] text-white rounded-md transition-transform hover:scale-105 duration-200 disabled:opacity-50"
+                className="w-full py-3 font-semibold text-lg bg-[#a083f2] text-white rounded-md
+                   transition-transform hover:scale-105 disabled:opacity-50"
             >
                 {isLoading ? "Verifying..." : "Verify OTP"}
             </button>
@@ -243,39 +272,47 @@ const AccountCreationForm = () => {
     );
 
     return (
-        <div className="relative flex flex-col items-center justify-center min-h-screen text-center text-white bg-[#110e19] p-4">
-            {/* Grid background pattern */}
-            <div className="absolute inset-0 z-0 bg-grid-lines opacity-20"></div>
+        <div className="min-h-screen bg-[#110e19] text-white flex items-center justify-center p-4 relative overflow-hidden">
+            <div className="absolute inset-0 bg-grid-lines opacity-20 pointer-events-none"></div>
 
-            <div className="relative z-10 max-w-2xl mx-auto">
-                {/* Section header */}
-                <div className="text-center mb-12">
-                    <h1 className="text-4xl font-bold mb-2 text-[#a083f2]">Join The Prompt Index</h1>
-                    <p className="text-gray-400">
-                        Join our thriving community of prompt engineers! Share your prompts, discover new ones, and help build the ultimate AI prompt database...
+            <div className="relative z-10 w-full max-w-3xl mx-auto">
+                {/* Header */}
+                <div className="text-center mb-10 px-2">
+                    <h1 className="text-3xl sm:text-4xl font-bold text-[#a083f2] mb-2">
+                        Join Platform
+                    </h1>
+                    <p className="text-gray-400 text-sm sm:text-base max-w-xl mx-auto">
+                        Join our thriving community! Share your prompts, discover new ones,
+                        and help build the ultimate AI prompt database.
                     </p>
                 </div>
 
-                {/* Form container */}
-                <div className="bg-[#2a273b] p-6 sm:p-12 rounded-lg shadow-lg max-w-md mx-auto">
+                {/* Card */}
+                <div className="bg-[#2a273b] rounded-lg shadow-lg p-6 sm:p-10 max-w-md mx-auto">
                     <h2 className="text-2xl font-bold text-center mb-6">Create Your Account</h2>
 
-                    {error && <div className="text-red-500 text-sm mb-4">{error}</div>}
-                    {msg && <div className="text-green-500 text-sm mb-4">{msg}</div>}
+                    {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
+                    {msg && step === "form" && <p className="text-green-400 text-sm mb-4">{msg}</p>}
 
                     {step === "form" ? renderForm() : renderOtp()}
                 </div>
             </div>
 
-            {/* Custom CSS for the grid pattern */}
             <style jsx>{`
-                .bg-grid-lines {
-                    background-image:
-                        linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-                        linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-                    background-size: 30px 30px;
-                }
-            `}</style>
+        .bg-grid-lines {
+          background-image: linear-gradient(
+              to right,
+              rgba(255, 255, 255, 0.05) 1px,
+              transparent 1px
+            ),
+            linear-gradient(
+              to bottom,
+              rgba(255, 255, 255, 0.05) 1px,
+              transparent 1px
+            );
+          background-size: 30px 30px;
+        }
+      `}</style>
         </div>
     );
 };
