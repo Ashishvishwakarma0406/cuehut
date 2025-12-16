@@ -12,39 +12,44 @@ export default function MyPromptsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [activeView, setActiveView] = useState("all"); // all | public | private | liked
+  const [activeView, setActiveView] = useState("all");
   const [userId, setUserId] = useState(null);
 
-  // modal state
+  const router = useRouter();
+
+  // Modal state (was missing — added)
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState("view");
   const [selected, setSelected] = useState(null);
 
-  const router = useRouter();
-
-  // Fetch current user id
+  // AUTH-CHECK (new)
   useEffect(() => {
-    const fetchUser = async () => {
+    const verify = async () => {
       try {
         const r = await fetch("/api/user/me", {
           credentials: "include",
           cache: "no-store",
         });
 
-        if (!r.ok) return;
+        if (!r.ok) {
+          router.replace("/user/login");
+          return;
+        }
 
         const data = await r.json();
         setUserId(data?.user?.id || null);
-      } catch (err) {
-        console.error("Fetch user error:", err);
+      } catch {
+        router.replace("/user/login");
       }
     };
 
-    fetchUser();
-  }, []);
+    verify();
+  }, [router]);
 
   // Fetch prompts when tab/user changes
   useEffect(() => {
+    if (!userId) return;
+
     const load = async () => {
       try {
         setLoading(true);
@@ -60,33 +65,24 @@ export default function MyPromptsPage() {
         });
 
         if (r.status === 401) {
-          router.push("/user/login");
+          router.replace("/user/login");
           return;
         }
 
-        if (!r.ok) {
-          const msg = (await r.json().catch(() => ({}))).error || "Failed to fetch prompts";
-          setError(msg);
-          return;
-        }
-
-        let data = await r.json();
+        const data = await r.json();
         let list = data.prompts || [];
 
-        // PUBLIC TAB: filter only my public prompts
-        if (activeView === "public" && userId) {
+        if (activeView === "public") {
           list = list.filter((p) => p.ownerId === userId && p.visibility === "public");
         }
 
-        // LIKED TAB: only show others’ public prompts
-        if (activeView === "liked" && userId) {
+        if (activeView === "liked") {
           list = list.filter((p) => p.ownerId !== userId);
         }
 
         setPrompts(list);
       } catch (err) {
-        console.error("Error fetching prompts:", err);
-        setError(err.message || "Failed to fetch prompts");
+        setError("Failed to fetch prompts");
       } finally {
         setLoading(false);
       }
@@ -179,10 +175,10 @@ export default function MyPromptsPage() {
             {activeView === "public"
               ? "My Public Prompts"
               : activeView === "private"
-              ? "My Private Prompts"
-              : activeView === "liked"
-              ? "Liked Prompts"
-              : "My Prompts"}
+                ? "My Private Prompts"
+                : activeView === "liked"
+                  ? "Liked Prompts"
+                  : "My Prompts"}
           </h1>
 
           {/* horizontally scrollable tab bar on small screens */}

@@ -1,40 +1,49 @@
+// app/myprompt/privateprompt/page.jsx
 "use client";
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import PromptCard from '@/components/PromptCard';
-import { Loader2 } from 'lucide-react';
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import PromptCard from "@/components/PromptCard";
+import { Loader2 } from "lucide-react";
 
 export default function PrivatePromptsPage() {
   const [prompts, setPrompts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const router = useRouter();
+
+  // AUTH-CHECK (new)
+  useEffect(() => {
+    const verify = async () => {
+      const r = await fetch("/api/user/me", {
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (!r.ok) router.replace("/user/login");
+    };
+
+    verify();
+  }, [router]);
 
   useEffect(() => {
     const fetchPrompts = async () => {
       try {
         setLoading(true);
-        const res = await fetch('/api/prompts/privateprompt', {
-          cache: 'no-store',
+        const res = await fetch("/api/prompts/privateprompt", {
+          cache: "no-store",
+          credentials: "include",
         });
 
         if (res.status === 401) {
-          router.push('/user/login');
-          return;
-        }
-
-        if (!res.ok) {
-          const data = await res.json();
-          setError(data.error || 'Failed to fetch prompts');
+          router.replace("/user/login");
           return;
         }
 
         const data = await res.json();
         setPrompts(data.prompts || []);
-      } catch (err) {
-        console.error('Error fetching prompts:', err);
-        setError('An unexpected error occurred.');
+      } catch {
+        setError("An unexpected error occurred.");
       } finally {
         setLoading(false);
       }
@@ -42,6 +51,7 @@ export default function PrivatePromptsPage() {
 
     fetchPrompts();
   }, [router]);
+
 
   if (loading) {
     return (
@@ -93,7 +103,7 @@ export default function PrivatePromptsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {prompts.map((prompt) => (
               <PromptCard
-                key={prompt._id}
+                key={prompt.id ?? prompt._id}
                 title={prompt.title}
                 category={prompt.category}
                 visibility={prompt.visibility}

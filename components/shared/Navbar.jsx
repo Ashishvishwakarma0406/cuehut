@@ -1,20 +1,23 @@
+// components/shared/Navbar.jsx
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 /**
  * Navbar — same design, dropdown fixed
  *
  * Changes:
- * - Profile dropdown isolated into ProfileMenu component (separate refs per instance)
- * - Robust outside-click & Escape handling
- * - No other UI/design changes
+ * - Protect navigation to public prompts / prompt DB by checking auth before routing.
+ * - Profile dropdown LinkItem accepts an optional onClick (for protected nav).
+ * - No other UI/design changes.
  */
 
 export default function Navbar() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const router = useRouter();
 
   // fetch current user
   useEffect(() => {
@@ -48,7 +51,6 @@ export default function Navbar() {
     } catch (err) {
       console.error("Logout failed", err);
     } finally {
-      // original behaviour: redirect home
       window.location.href = "/";
     }
   };
@@ -58,6 +60,22 @@ export default function Navbar() {
     if (!u) return "";
     const name = u.username || u.name || "";
     return name ? name.charAt(0).toUpperCase() : "";
+  };
+
+  // Protected navigation helper used by buttons/links that require auth.
+  // It checks /api/user/me; if OK navigates to `href`, otherwise sends to login.
+  const navigateWithAuth = async (href) => {
+    try {
+      const res = await fetch("/api/user/me", { credentials: "include", cache: "no-store" });
+      if (!res.ok) {
+        router.push("/user/login");
+        return;
+      }
+      router.push(href);
+    } catch (err) {
+      console.error("Auth check failed:", err);
+      router.push("/user/login");
+    }
   };
 
   return (
@@ -76,11 +94,25 @@ export default function Navbar() {
           <div className="flex items-center gap-2">
             {!loading && user ? (
               <>
-                <Link href="/public-prompts" className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium">Prompt DB</Link>
-                <Link href="/create-prompt" className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium">Add Prompt</Link>
+                {/* Protected: Prompt DB - call navigateWithAuth */}
+                <button
+                  type="button"
+                  onClick={() => navigateWithAuth("/public-prompts")}
+                  className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium"
+                >
+                  Prompt DB
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateWithAuth("/create-prompt")}
+                  className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium"
+                >
+                  Add Prompt
+                </button>
 
                 {/* ProfileMenu (mobile instance) */}
-                <ProfileMenu avatar={avatarLetter(user)} user={user} onLogout={handleLogout} />
+                <ProfileMenu avatar={avatarLetter(user)} user={user} onLogout={handleLogout} navigateWithAuth={navigateWithAuth} />
               </>
             ) : (
               <>
@@ -101,9 +133,14 @@ export default function Navbar() {
               <span className="hidden lg:inline">Platform</span>
             </Link>
 
-            <Link href="/public-prompts" className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200 flex items-center gap-2">
+            {/* Protected link - use button to run auth-check before navigation */}
+            <button
+              type="button"
+              onClick={() => navigateWithAuth("/public-prompts")}
+              className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200 flex items-center gap-2"
+            >
               Prompt Databases
-            </Link>
+            </button>
           </div>
 
           <div className="flex items-center gap-4">
@@ -116,12 +153,16 @@ export default function Navbar() {
               </>
             ) : (
               <>
-                <Link href="/create-prompt" className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigateWithAuth("/create-prompt")}
+                  className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200 flex items-center gap-2"
+                >
                   <span className="text-lg">+</span> Add Prompt
-                </Link>
+                </button>
 
                 {/* ProfileMenu (desktop instance) */}
-                <ProfileMenu avatar={avatarLetter(user)} user={user} onLogout={handleLogout} />
+                <ProfileMenu avatar={avatarLetter(user)} user={user} onLogout={handleLogout} navigateWithAuth={navigateWithAuth} />
               </>
             )}
           </div>
@@ -134,8 +175,14 @@ export default function Navbar() {
 /**
  * ProfileMenu: independent component for avatar + dropdown
  * Keeps its own ref and outside-click handling so multiple instances (mobile/desktop) work independently.
+ *
+ * Props:
+ * - avatar
+ * - user
+ * - onLogout
+ * - navigateWithAuth (optional) — used to protect certain links
  */
-function ProfileMenu({ avatar, user, onLogout }) {
+function ProfileMenu({ avatar, user, onLogout, navigateWithAuth }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -179,8 +226,20 @@ function ProfileMenu({ avatar, user, onLogout }) {
 
       {open && (
         <div className="absolute right-0 mt-2 w-48 bg-[#1A192B] rounded-md shadow-lg z-20">
+          {/* "My Prompts" is internal; no protection */}
           <LinkItem href="/myprompt" text="📚 My Prompts" />
-          <LinkItem href="/public-prompts" text="🔍 Browse Database" />
+
+          {/* Protected: Browse Database */}
+          <LinkItem
+            href="/public-prompts"
+            text="🔍 Browse Database"
+            onClick={(e) => {
+              e.preventDefault();
+              setOpen(false);
+              if (navigateWithAuth) navigateWithAuth("/public-prompts");
+            }}
+          />
+
           <hr className="border-gray-700 my-2" />
           <LinkItem href="/user/profile" text="⚙️ Account" />
           <button
@@ -198,9 +257,19 @@ function ProfileMenu({ avatar, user, onLogout }) {
   );
 }
 
-/* Small helper used in dropdown — kept minimal and used */
-const LinkItem = ({ href, text }) => (
-  <Link href={href} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-300 hover:bg-[#2A283D] hover:text-white transition-colors duration-200">
-    {text}
-  </Link>
-);
+/* LinkItem: renders a Link by default. If onClick provided, uses button-like behavior while keeping styles identical */
+const LinkItem = ({ href, text, onClick }) => {
+  const baseClass = "flex items-center gap-2 px-4 py-2 text-sm text-gray-300 hover:bg-[#2A283D] hover:text-white transition-colors duration-200";
+  if (onClick) {
+    return (
+      <a href={href} onClick={onClick} className={baseClass}>
+        {text}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={baseClass}>
+      {text}
+    </Link>
+  );
+};

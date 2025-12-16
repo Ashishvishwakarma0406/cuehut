@@ -12,37 +12,39 @@ export default function LikedPromptsPage() {
   const [error, setError] = useState("");
   const router = useRouter();
 
+  // AUTH-CHECK (new)
+  useEffect(() => {
+    const verify = async () => {
+      const r = await fetch("/api/user/me", {
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (!r.ok) router.replace("/user/login");
+    };
+
+    verify();
+  }, [router]);
+
   useEffect(() => {
     let cancelled = false;
 
     (async () => {
       try {
         setLoading(true);
-        setError("");
-
         const res = await fetch("/api/prompts/liked", {
           cache: "no-store",
           credentials: "include",
         });
 
         if (res.status === 401) {
-          router.push("/user/login");
-          return;
-        }
-
-        if (!res.ok) {
-          let msg = "Failed to fetch liked prompts";
-          try {
-            const data = await res.json();
-            msg = data.error || msg;
-          } catch { }
-          if (!cancelled) setError(msg);
+          router.replace("/user/login");
           return;
         }
 
         const data = await res.json();
         if (!cancelled) setPrompts(data.prompts || []);
-      } catch (err) {
+      } catch {
         if (!cancelled) setError("An unexpected error occurred.");
       } finally {
         if (!cancelled) setLoading(false);
@@ -53,6 +55,7 @@ export default function LikedPromptsPage() {
       cancelled = true;
     };
   }, [router]);
+
 
   if (loading) {
     return (
@@ -95,7 +98,7 @@ export default function LikedPromptsPage() {
           >
             {prompts.map((p) => (
               <PromptCard
-                key={p._id}
+                key={prompt.id ?? prompt._id}
                 title={p.title}
                 category={p.category}
                 visibility={p.visibility}

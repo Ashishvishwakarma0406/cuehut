@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import PromptCard from "@/components/PromptCard";
 import { Loader2 } from "lucide-react";
 
@@ -9,37 +10,40 @@ export default function PublicPromptsPage() {
   const [prompts, setPrompts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const router = useRouter();
+
+  // AUTH-CHECK (new)
+  useEffect(() => {
+    const verify = async () => {
+      const r = await fetch("/api/user/me", {
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (!r.ok) {
+        router.replace("/user/login");
+      }
+    };
+    verify();
+  }, [router]);
 
   useEffect(() => {
     const fetchPrompts = async () => {
       try {
         setLoading(true);
-        setError("");
-
-        // Get *my* prompts and filter to public
         const res = await fetch("/api/prompts/mine", {
           cache: "no-store",
-          credentials: "include", // always send cookies
+          credentials: "include",
         });
 
-        if (!res.ok) {
-          let msg = "Failed to fetch prompts";
-          try {
-            const data = await res.json();
-            msg = data.error || msg;
-          } catch {
-            // ignore JSON parse failure
-          }
-          setError(msg);
+        if (res.status === 401) {
+          router.replace("/user/login");
           return;
         }
 
         const data = await res.json();
-        const mine = Array.isArray(data.prompts) ? data.prompts : [];
-        const onlyPublic = mine.filter((p) => p.visibility === "public");
-        setPrompts(onlyPublic);
-      } catch (err) {
-        console.error("Error fetching prompts:", err);
+        setPrompts((data.prompts || []).filter((p) => p.visibility === "public"));
+      } catch {
         setError("An unexpected error occurred.");
       } finally {
         setLoading(false);
@@ -47,7 +51,7 @@ export default function PublicPromptsPage() {
     };
 
     fetchPrompts();
-  }, []);
+  }, [router]);
 
   if (loading) {
     return (
@@ -87,7 +91,7 @@ export default function PublicPromptsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {prompts.map((prompt) => (
               <PromptCard
-                key={prompt._id}
+                key={prompt.id ?? prompt._id}
                 title={prompt.title}
                 category={prompt.category}
                 visibility={prompt.visibility}

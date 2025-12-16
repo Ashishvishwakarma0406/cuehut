@@ -68,6 +68,36 @@ promptplat/
 └── README.md                       # Documentation
 ```
 
+## API Endpoints
+### Authentication
+- `POST /api/auth` - (Auth route)
+- `GET /api/auth/callback` - (Auth callback)
+- `POST /api/user/login` - User login
+- `POST /api/user/logout` - User logout
+- `GET /api/user/me` - Get current user details
+- `POST /api/user/send_register_otp` - Send OTP for registration
+- `POST /api/user/verify_register_otp` - Verify registration OTP
+- `POST /api/user/forgot/send_otp` - Send OTP for password reset
+- `POST /api/user/forgot/verify_otp` - Verify password reset OTP
+- `POST /api/user/forgot/reset_password` - Reset password
+### Prompts
+- `GET /api/prompts` - Get all prompts (or generic prompt route)
+- `POST /api/prompts/new` - Create a new prompt
+- `GET /api/prompts/[id]` - Get prompt details
+- `POST /api/prompts/[id]/like` - Like/Unlike a prompt
+- `GET /api/prompts/liked` - Get liked prompts
+- `GET /api/prompts/mine` - Get user's prompts
+- `GET /api/prompts/publicprompt` - Get public prompts
+- `GET /api/prompts/privateprompt` - Get private prompts
+### Categories
+- `GET /api/categories` - Get all categories
+### Upload
+- `POST /api/upload` - Upload media
+### User Profile
+- `PUT /api/user/update-profile` - Update user profile
+
+
+
 ## Technology Stack
 
 - **Framework**: Next.js 15.5.2 (App Router)

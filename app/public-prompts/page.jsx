@@ -5,8 +5,10 @@ import { useEffect, useMemo, useState } from "react";
 import PromptCard from "@/components/PromptCard";
 import PromptDetailModal from "@/components/PromptDetailModel";
 import { Loader2, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 export default function PublicPromptsPage() {
+  const router = useRouter();
   const [prompts, setPrompts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
@@ -14,19 +16,35 @@ export default function PublicPromptsPage() {
   const [sort, setSort] = useState("recent");
   const [cursor, setCursor] = useState(0);
   const [hasMore, setHasMore] = useState(false);
-
   const [perPage, setPerPage] = useState(20);
   const [sampledFirstPage, setSampledFirstPage] = useState(false);
-
   const [categories, setCategories] = useState([]);
   const [catLoading, setCatLoading] = useState(true);
-
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState("view");
   const [selectedPrompt, setSelectedPrompt] = useState(null);
-
-  // small-screen filter toggle
   const [showFilters, setShowFilters] = useState(false);
+
+  // PROTECTION: redirect to login if not authenticated
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/user/me", { credentials: "include", cache: "no-store" });
+        if (!cancelled && res.status === 401) {
+          // user not authenticated -> redirect to login
+          router.push("/user/login");
+        }
+      } catch (err) {
+        // On network error we still let the page attempt to load prompts,
+        // but in typical flow this should redirect if unauthenticated.
+        console.error("Auth check failed:", err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   useEffect(() => {
     (async () => {

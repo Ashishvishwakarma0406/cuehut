@@ -2,19 +2,57 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { FaGoogle } from "react-icons/fa";
 
 const LoginForm = () => {
+  const router = useRouter();
   const [form, setForm] = useState({ usernameEmail: "", password: "" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [checkingAuth, setCheckingAuth] = useState(true);
 
   const firstInputRef = useRef(null);
 
   useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const res = await fetch("/api/user/me", {
+          credentials: "include",
+          cache: "no-store",
+        });
+
+        if (cancelled) return;
+
+        // If logged in, redirect away to home (do not show login page)
+        if (res.ok) {
+          router.replace("/");
+          return;
+        }
+      } catch (err) {
+        // network error or not logged in — continue to show login
+        console.error("Auth check failed:", err);
+      } finally {
+        if (!cancelled) setCheckingAuth(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  useEffect(() => {
     // autofocus the first field for better UX on desktop & mobile
-    try { firstInputRef.current?.focus(); } catch {}
-  }, []);
+    // only when auth check completed
+    if (!checkingAuth) {
+      try {
+        firstInputRef.current?.focus();
+      } catch {}
+    }
+  }, [checkingAuth]);
 
   const handleChange = (e) => {
     setForm((prev) => ({ ...prev, [e.target.id]: e.target.value }));
@@ -69,6 +107,18 @@ const LoginForm = () => {
       setLoading(false);
     }
   };
+
+  // While we are checking auth, render a minimal loader to avoid flicker.
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen bg-[#110e19] text-white flex items-center justify-center py-10 px-4">
+        <div className="text-center">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-t-transparent border-white/40 mb-4" />
+          <div className="text-sm text-gray-300">Checking authentication…</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#110e19] text-white flex items-center justify-center py-10 px-4">

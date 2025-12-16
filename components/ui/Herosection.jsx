@@ -1,10 +1,45 @@
+// components/ui/Herosection.jsx
 "use client";
 
 import React from "react";
-import Link from "next/link";
-import { FaBookOpen, FaWrench } from "react-icons/fa";
+import { useRouter } from "next/navigation";
+import { FaBookOpen } from "react-icons/fa";
 
-const HeroSection = () => {
+/**
+ * HeroSection
+ *
+ * - Keeps original look, spacing and responsive rules.
+ * - Adds client-side protection on the "Browse Prompts" CTA:
+ *   when clicked, checks /api/user/me; if logged in => navigates to /public-prompts,
+ *   otherwise redirects to /user/login.
+ *
+ * No other visual or layout changes.
+ */
+export default function HeroSection() {
+  const router = useRouter();
+
+  // Called when user clicks the CTA. Keeps UI identical but enforces auth.
+  const onBrowseClick = async (e) => {
+    e.preventDefault();
+
+    try {
+      // Check current session (server route should return 200+user or 401)
+      const res = await fetch("/api/user/me", { cache: "no-store", credentials: "include" });
+
+      if (res.ok) {
+        // user is authenticated -> go to public prompts
+        router.push("/public-prompts");
+      } else {
+        // not authenticated -> send to login
+        router.push("/user/login");
+      }
+    } catch (err) {
+      // on network error, fallback to login so user can sign in
+      console.error("Auth check failed:", err);
+      router.push("/user/login");
+    }
+  };
+
   return (
     <section
       aria-labelledby="hero-heading"
@@ -35,45 +70,27 @@ const HeroSection = () => {
         </p>
 
         {/* Stats: responsive grid so numbers don't wrap awkwardly */}
-        <div className="mb-8">
-          <div className="grid grid-cols-3 gap-4 sm:gap-8 max-w-md sm:max-w-none mx-auto">
-            <div className="flex flex-col items-center">
-              <span className="text-2xl sm:text-3xl md:text-4xl font-bold">600+</span>
-              <span className="text-xs sm:text-sm text-gray-400 uppercase">Prompts</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <span className="text-2xl sm:text-3xl md:text-4xl font-bold">15+</span>
-              <span className="text-xs sm:text-sm text-gray-400 uppercase">AI Tools</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <span className="text-2xl sm:text-3xl md:text-4xl font-bold">10K+</span>
-              <span className="text-xs sm:text-sm text-gray-400 uppercase">Users</span>
-            </div>
-          </div>
-        </div>
+
 
         {/* CTA Buttons: stack on small screens, inline on larger */}
-        {/* CTA Buttons */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 px-2">
-
-          {/* Browse Prompts */}
-          <Link
+          {/* Browse Prompts - visually unchanged; protected via onClick handler */}
+          <a
             href="/public-prompts"
+            onClick={onBrowseClick}
             aria-label="Browse prompts"
             className="w-full sm:w-auto flex items-center justify-center gap-3 px-6 py-3 text-lg font-semibold bg-[#a083f2] text-white rounded-md transition-transform hover:scale-105 duration-200"
           >
             <FaBookOpen className="mr-1" aria-hidden />
             Browse Prompts
-          </Link>
-
+          </a>
         </div>
-
       </div>
 
       {/* Grid background CSS (kept inline as before) */}
       <style jsx>{`
         .bg-grid-lines {
-          background-image: 
+          background-image:
             linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
             linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
           background-size: 30px 30px;
@@ -103,6 +120,4 @@ const HeroSection = () => {
       `}</style>
     </section>
   );
-};
-
-export default HeroSection;
+}

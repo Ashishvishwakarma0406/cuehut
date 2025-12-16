@@ -1,8 +1,12 @@
+// app/user/forgot-password/page.jsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 
 export default function ForgotPassword() {
+  const router = useRouter();
   const [step, setStep] = useState("identify"); // identify → otp → reset
   const [identifier, setIdentifier] = useState("");
   const [otp, setOtp] = useState("");
@@ -10,6 +14,37 @@ export default function ForgotPassword() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // show loader while auth check runs to avoid flicker
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+
+  // Redirect authenticated users away — they should not see forgot-password page
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const res = await fetch("/api/user/me", {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        // if user is logged in, redirect them to home
+        if (res.ok) {
+          router.replace("/");
+          return;
+        }
+      } catch (e) {
+        // ignore network errors — treat as not logged in
+      } finally {
+        if (!cancelled) setIsCheckingAuth(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   // Step 1 — Check user & send OTP
   const handleSendOtp = async (e) => {
@@ -33,6 +68,9 @@ export default function ForgotPassword() {
       setMsg(data.message);
       setEmail(data.email);
       setStep("otp");
+    } catch (e) {
+      console.error("Send OTP error:", e);
+      setErr("An unexpected error occurred.");
     } finally {
       setLoading(false);
     }
@@ -59,6 +97,9 @@ export default function ForgotPassword() {
 
       setMsg("OTP Verified!");
       setStep("reset");
+    } catch (e) {
+      console.error("Verify OTP error:", e);
+      setErr("An unexpected error occurred.");
     } finally {
       setLoading(false);
     }
@@ -93,10 +134,42 @@ export default function ForgotPassword() {
 
       setMsg("Password reset successful. Redirecting...");
       setTimeout(() => (window.location.href = "/user/login"), 2000);
+    } catch (e) {
+      console.error("Reset password error:", e);
+      setErr("An unexpected error occurred.");
     } finally {
       setLoading(false);
     }
   };
+
+  // While checking auth, render a minimal loader to avoid flicker
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#110e19] p-4 text-white relative">
+        <div className="absolute inset-0 bg-grid-lines opacity-20 pointer-events-none" />
+        <div className="relative z-10 flex flex-col items-center gap-4">
+          <Loader2 className="w-10 h-10 animate-spin text-[#a083f2]" />
+          <p className="text-sm text-gray-400">Checking authentication…</p>
+        </div>
+
+        <style jsx>{`
+          .bg-grid-lines {
+            background-image: linear-gradient(
+                to right,
+                rgba(255, 255, 255, 0.05) 1px,
+                transparent 1px
+              ),
+              linear-gradient(
+                to bottom,
+                rgba(255, 255, 255, 0.05) 1px,
+                transparent 1px
+              );
+            background-size: 30px 30px;
+          }
+        `}</style>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#110e19] p-4 text-white relative">

@@ -1,3 +1,4 @@
+// app/create-prompt/page.jsx
 "use client";
 
 import React from "react";
