@@ -129,9 +129,6 @@ export default function Footer() {
                         <a href="/legal" className="hover:text-white">
                             Terms of Service
                         </a>
-                        <a href="/legal" className="hover:text-white">
-                            Cookie Preferences
-                        </a>
                     </div>
                 </div>
             </div>

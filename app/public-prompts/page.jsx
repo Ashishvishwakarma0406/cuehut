@@ -4,8 +4,14 @@
 import { useEffect, useMemo, useState } from "react";
 import PromptCard from "@/components/PromptCard";
 import PromptDetailModal from "@/components/PromptDetailModel";
-import { Loader2, Search } from "lucide-react";
+import { Loader2, Search, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { 
+  fetchAuthStatus, 
+  fetchCategories, 
+  fetchPrompts,
+  invalidatePromptCaches 
+} from "@/lib/cachedApi";
 
 export default function PublicPromptsPage() {
   const router = useRouter();
@@ -24,20 +30,19 @@ export default function PublicPromptsPage() {
   const [modalMode, setModalMode] = useState("view");
   const [selectedPrompt, setSelectedPrompt] = useState(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // PROTECTION: redirect to login if not authenticated
+  // PROTECTION: redirect to login if not authenticated (with caching)
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/user/me", { credentials: "include", cache: "no-store" });
-        if (!cancelled && res.status === 401) {
+        const isAuthenticated = await fetchAuthStatus();
+        if (!cancelled && isAuthenticated === false) {
           // user not authenticated -> redirect to login
           router.push("/user/login");
         }
       } catch (err) {
-        // On network error we still let the page attempt to load prompts,
-        // but in typical flow this should redirect if unauthenticated.
         console.error("Auth check failed:", err);
       }
     })();
@@ -46,14 +51,15 @@ export default function PublicPromptsPage() {
     };
   }, [router]);
 
+  // Load categories (with caching)
   useEffect(() => {
     (async () => {
       try {
         setCatLoading(true);
-        const r = await fetch("/api/categories", { cache: "no-store" });
-        const data = await r.json();
-        setCategories(data?.categories || []);
-      } catch {
+        const cats = await fetchCategories();
+        setCategories(cats);
+      } catch (error) {
+        console.error("Failed to load categories:", error);
         setCategories([]);
       } finally {
         setCatLoading(false);
@@ -61,62 +67,69 @@ export default function PublicPromptsPage() {
     })();
   }, []);
 
-  const params = useMemo(() => {
-    const p = new URLSearchParams();
-    if (q.trim()) p.set("q", q.trim());
-    if (category) p.set("category", category);
-    p.set("sort", sort);
-    p.set("limit", String(perPage));
-    p.set("cursor", String(cursor));
-    return p.toString();
-  }, [q, category, sort, cursor, perPage]);
+  // Memoize search parameters
+  const searchParams = useMemo(() => ({
+    query: q.trim(),
+    category,
+    sort,
+    limit: perPage,
+    cursor,
+  }), [q, category, sort, cursor, perPage]);
 
+  // Load prompts (with caching)
   useEffect(() => {
     let cancelled = false;
 
     (async () => {
       setLoading(true);
       try {
+        // Use sample for initial load
         if (!sampledFirstPage && !q && !category && cursor === 0) {
-          const sampleUrl = `/api/prompts/publicprompt?sample=1&limit=20`;
-          const res = await fetch(sampleUrl, { cache: "no-store" });
-          const data = await res.json();
+          const data = await fetchPrompts({
+            sample: true,
+            limit: 20,
+          });
 
           if (!cancelled) {
-            setPrompts(data.prompts || []);
-            setHasMore(!!data.hasMore);
+            setPrompts(data.prompts);
+            setHasMore(data.hasMore);
             setSampledFirstPage(true);
           }
           return;
         }
 
-        const res = await fetch(`/api/prompts/publicprompt?${params}`, {
-          cache: "no-store",
+        // Regular search
+        const data = await fetchPrompts({
+          ...searchParams,
+          forceRefresh: isRefreshing,
         });
-        const data = await res.json();
 
         if (!cancelled) {
           if (cursor === 0) {
-            setPrompts(data.prompts || []);
+            setPrompts(data.prompts);
           } else {
-            setPrompts((prev) => [...prev, ...(data.prompts || [])]);
+            setPrompts((prev) => [...prev, ...data.prompts]);
           }
-          setHasMore(!!data.hasMore);
+          setHasMore(data.hasMore);
         }
-      } catch {
+      } catch (error) {
+        console.error("Failed to load prompts:", error);
         if (!cancelled) {
           if (cursor === 0) setPrompts([]);
           setHasMore(false);
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setIsRefreshing(false);
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [params, cursor, sampledFirstPage, q, category]);
+  }, [searchParams, cursor, sampledFirstPage, isRefreshing]);
 
   const newSearch = (e) => {
     e.preventDefault();
@@ -149,16 +162,37 @@ export default function PublicPromptsPage() {
   const onSaved = (updated) => {
     setPrompts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     setSelectedPrompt(updated);
+    // Invalidate cache since data changed
+    invalidatePromptCaches();
+  };
+
+  // Manual refresh function
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    invalidatePromptCaches();
+    setCursor(0);
   };
 
   return (
     <div className="min-h-screen bg-[#0f0f17] text-white py-8 px-4 sm:px-8 lg:px-16">
       <div className="max-w-7xl mx-auto">
-        <header className="mb-6">
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Public Prompts</h1>
-          <p className="text-gray-400 mt-1 max-w-2xl">
-            Browse, search, sort, like, and share prompts from the community.
-          </p>
+        <header className="mb-6 flex items-start justify-between">
+          <div>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Public Prompts</h1>
+            <p className="text-gray-400 mt-1 max-w-2xl">
+              Browse, search, sort, like, and share prompts from the community.
+            </p>
+          </div>
+          <button
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#1e1b2a] border border-[#2a273b] text-gray-300 hover:bg-[#2a273b] disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-label="Refresh prompts"
+            title="Refresh to get latest data"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+            <span className="text-sm hidden sm:inline">Refresh</span>
+          </button>
         </header>
 
         {/* SEARCH + FILTERS */}
@@ -167,7 +201,6 @@ export default function PublicPromptsPage() {
           className="mb-6"
           aria-label="Search and filters"
         >
-          {/* Use a wrapping flex with min-w-0 so children can shrink properly */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             {/* Search box (flexible) */}
             <div className="flex gap-3 items-center w-full">

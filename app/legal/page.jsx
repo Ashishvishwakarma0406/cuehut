@@ -28,35 +28,28 @@ export default function LegalPage() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const containerRef = useRef(null);
 
-  // Smooth scroll to section and close mobile menu
   const scrollToSection = (id) => {
     const el = document.getElementById(id);
     if (!el) return;
-    // Smooth scroll with offset for fixed header on mobile
-    const headerOffset = 88; // header height (approx) for mobile fixed bar
-    const elementPosition = el.getBoundingClientRect().top + window.pageYOffset;
-    const offsetPosition = Math.max(elementPosition - headerOffset, 0);
-    window.scrollTo({ top: offsetPosition, behavior: "smooth" });
+
+    const offset = 96; // navbar height
+    const y = el.getBoundingClientRect().top + window.scrollY - offset;
+
+    window.scrollTo({ top: y, behavior: "smooth" });
     setActiveSection(id);
     setIsMobileMenuOpen(false);
   };
 
-  // IntersectionObserver to update active section reliably
+  // Track active section
   useEffect(() => {
-    const obsOptions = {
-      root: null,
-      rootMargin: "-30% 0px -50% 0px", // tune so section becomes active when entering view
-      threshold: 0,
-    };
-
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        const id = entry.target.id;
-        if (entry.isIntersecting) {
-          setActiveSection(id);
-        }
-      });
-    }, obsOptions);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) setActiveSection(e.target.id);
+        });
+      },
+      { rootMargin: "-30% 0px -55% 0px" }
+    );
 
     sections.forEach((s) => {
       const el = document.getElementById(s.id);
@@ -66,109 +59,82 @@ export default function LegalPage() {
     return () => observer.disconnect();
   }, []);
 
-  // close mobile menu on resize to desktop
-  useEffect(() => {
-    const onResize = () => {
-      if (window.innerWidth >= 1024) {
-        setIsMobileMenuOpen(false);
-      }
-    };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
   return (
-    <div className="min-h-screen bg-[#110e19] text-slate-300 font-sans selection:bg-indigo-500/30">
-      {/* Mobile top bar */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-[#110e19]/90 backdrop-blur-md border-b border-white/5 px-4 py-3 flex items-center justify-between">
-        <span className="text-white font-bold text-lg">Legal & Policy</span>
+    <div className="min-h-screen bg-[#110e19] text-slate-300">
+
+      {/* Mobile section menu toggle (below Navbar) */}
+      <div className="lg:hidden sticky top-[72px] z-30 backdrop-blur border-b border-white/5 px-4 py-3 flex justify-between items-center">
+        <span className="text-white font-semibold">On this page</span>
         <button
-          onClick={() => setIsMobileMenuOpen((s) => !s)}
-          className="text-white p-2 hover:bg-white/5 rounded-lg transition-colors"
-          aria-label="Toggle menu"
+          onClick={() => setIsMobileMenuOpen((v) => !v)}
+          className="p-2 rounded-md hover:bg-white/5"
         >
-          {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
+          {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
       </div>
 
-      {/* Mobile menu */}
+      {/* Mobile drawer */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-40 bg-[#110e19] pt-20 px-4 overflow-y-auto">
-          <nav className="space-y-3 max-w-xl mx-auto">
-            {sections.map((item) => (
+        <div className="lg:hidden fixed inset-0 z-20 bg-[#110e19] pt-[140px] px-4">
+          <nav className="space-y-2">
+            {sections.map((s) => (
               <button
-                key={item.id}
-                onClick={() => scrollToSection(item.id)}
-                className={`w-full text-left text-lg py-3 px-4 rounded-lg transition-colors ${
-                  activeSection === item.id ? "text-indigo-400 font-medium bg-white/2" : "text-slate-300 hover:bg-white/3"
-                }`}
+                key={s.id}
+                onClick={() => scrollToSection(s.id)}
+                className={`w-full text-left px-4 py-3 rounded-lg ${activeSection === s.id
+                    ? "bg-indigo-500/10 text-indigo-400"
+                    : "hover:bg-white/5"
+                  }`}
               >
-                {item.label}
+                {s.label}
               </button>
             ))}
-            <div className="bg-white/5 rounded-2xl p-4 mt-6 border border-white/5">
-              <p className="text-sm text-slate-400 mb-3">Need personalized help?</p>
-              <a
-                href="mailto:promtplatform@gmail.com"
-                className="inline-flex items-center text-sm text-indigo-400 hover:text-indigo-300 transition-colors"
-              >
-                Contact Support <ArrowUpRight size={14} className="ml-2" />
-              </a>
-            </div>
           </nav>
         </div>
       )}
 
-      <div ref={containerRef} className="max-w-7xl mx-auto px-4 lg:px-8 py-16 lg:py-24">
-        <div className="flex flex-col lg:flex-row gap-10 lg:gap-20">
-          {/* Sidebar (desktop) */}
-          <aside className="hidden lg:block w-64 flex-shrink-0">
-            <div className="sticky top-28 space-y-8">
-              <div>
-                <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4">On this page</h3>
-                <nav className="space-y-1 border-l border-white/5 -ml-px">
-                  {sections.map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => scrollToSection(item.id)}
-                      className={`group flex items-center w-full px-4 py-2 text-sm transition-all duration-200 border-l -ml-px rounded-r-md ${
-                        activeSection === item.id
-                          ? "border-indigo-500 text-indigo-400 font-medium bg-indigo-500/5"
-                          : "border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600"
-                      }`}
-                    >
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </nav>
-              </div>
+      {/* Page content */}
+      <div
+        ref={containerRef}
+        className="max-w-7xl mx-auto px-4 lg:px-8 pt-12 lg:pt-24"
+      >
+        <div className="flex flex-col lg:flex-row gap-12">
 
-              <div className="bg-white/5 rounded-2xl p-6 border border-white/5">
-                <p className="text-sm text-slate-400 mb-4">Need personalized help?</p>
-                <a
-                  href="mailto:promtplatform@gmail.com"
-                  className="inline-flex items-center text-sm text-indigo-400 hover:text-indigo-300 transition-colors"
-                >
-                  Contact Support <ArrowUpRight size={14} className="ml-1" />
-                </a>
-              </div>
+          {/* Desktop sidebar */}
+          <aside className="hidden lg:block w-64 shrink-0">
+            <div className="sticky top-28 space-y-6">
+              <h3 className="text-xs uppercase tracking-wider text-slate-500">
+                On this page
+              </h3>
+              <nav className="space-y-1 border-l border-white/5">
+                {sections.map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => scrollToSection(s.id)}
+                    className={`block w-full text-left px-4 py-2 text-sm border-l ${activeSection === s.id
+                        ? "border-indigo-500 text-indigo-400 bg-indigo-500/5"
+                        : "border-transparent text-slate-400 hover:text-white"
+                      }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </nav>
             </div>
           </aside>
 
           {/* Main content */}
-          <main className="flex-1 max-w-3xl space-y-20 lg:space-y-24">
-            {/* Header */}
-            <header className="space-y-4 pt-4 lg:pt-0">
-              <h1 className="text-4xl lg:text-5xl font-bold text-white tracking-tight">Legal & Policy</h1>
-              <p className="text-lg text-slate-400 leading-relaxed max-w-2xl">
-                Concise summaries of our Privacy Policy, Terms & Conditions, Shipping, Cancellation, and Refund policies. Prepared for customers.
+          <main className="flex-1 max-w-3xl space-y-24">
+            <header className="space-y-4">
+              <h1 className="text-4xl font-bold text-white">Legal & Policy</h1>
+              <p className="text-slate-400">
+                Concise summaries of our Privacy Policy, Terms & Conditions,
+                Shipping, Cancellation, and Refund policies.
               </p>
-              <div className="inline-flex items-center space-x-2 text-sm text-slate-500 bg-white/5 px-3 py-1.5 rounded-full border border-white/5">
-                <span>Effective Date:</span>
-                <span className="text-slate-300">14/12/2025</span>
-              </div>
+              <span className="inline-block text-xs bg-white/5 px-3 py-1 rounded-full">
+                Effective Date: 14/12/2025
+              </span>
             </header>
-
             {/* Privacy */}
             <section id="privacy" className="scroll-mt-28 space-y-6">
               <div className="flex items-center gap-3 text-indigo-400 mb-4">

@@ -7,65 +7,121 @@ A Next.js-based platform for creating, browsing, and managing AI prompts.
 ```
 promptplat/
 │
-├── app/                            # Next.js App Router directory
-│   ├── api/                        # API Routes
-│   │   ├── categories/             # Category endpoints
-│   │   ├── prompts/                # Prompt management endpoints
-│   │   ├── upload/                 # File upload endpoints
-│   │   └── user/                   # User & Auth endpoints
+├── app/                                  # Next.js App Router directory
+│   ├── api/                              # API route handlers (server-only)
+│   │   ├── auth/                         # Authentication routes (NextAuth-style)
+│   │   │   ├── route.js                  # Main auth handler (sign-in, sign-out, etc.)
+│   │   │   └── callback/route.js         # Auth callback route
+│   │   │
+│   │   ├── categories/route.js           # Category listing endpoint
+│   │   │
+│   │   ├── prompts/                      # Prompt management endpoints
+│   │   │   ├── [id]/                     # Dynamic prompt routes
+│   │   │   │   ├── route.js              # Get single prompt (details)
+│   │   │   │   └── like/route.js         # Like/Unlike a specific prompt
+│   │   │   ├── liked/route.js            # Get prompts liked by current user
+│   │   │   ├── mine/route.js             # Get prompts created by current user
+│   │   │   ├── new/route.js              # Create a new prompt
+│   │   │   ├── privateprompt/route.js    # Get private prompts of current user
+│   │   │   ├── publicprompt/route.js     # Get public prompts
+│   │   │   └── route.js                  # Base route / fallback for prompts
+│   │   │
+│   │   ├── upload/route.js               # Media/file upload endpoint (Cloudinary)
+│   │   │
+│   │   └── user/                         # User & account management endpoints
+│   │       ├── forgot/                   # Password reset flow
+│   │       │   ├── reset_password/route.js   # Reset password using verified OTP
+│   │       │   ├── send_otp/route.js         # Send OTP for password reset
+│   │       │   └── verify_otp/route.js       # Verify OTP for password reset
+│   │       ├── login/route.js            # Email/password login endpoint
+│   │       ├── logout/route.js           # Logout endpoint (session cleanup)
+│   │       ├── me/route.js               # Get current logged-in user profile
+│   │       ├── send_register_otp/route.js# Send OTP for registration
+│   │       ├── update-profile/route.js   # Update user profile details
+│   │       └── verify_register_otp/route.js # Verify registration OTP
 │   │
-│   ├── create-prompt/              # Create prompt page
-│   ├── legal/                      # Legal pages
-│   ├── myprompt/                   # User's prompts pages
-│   ├── public-prompts/             # Public prompts listing
-│   ├── user/                       # User profile/auth pages
-│   ├── layout.jsx                  # Root layout
-│   ├── loading.jsx                 # Loading state
-│   └── page.jsx                    # Home page
+│   ├── create-prompt/                    # Prompt creation flow (protected)
+│   │   ├── page.jsx                      # Entry page explaining creation flow
+│   │   └── submitprompt/page.jsx         # Actual prompt creation form
+│   │
+│   ├── legal/page.jsx                    # Legal / terms / privacy pages
+│   │
+│   ├── myprompt/                         # Pages for managing user's own prompts
+│   │   ├── page.jsx                      # All prompts created by the user
+│   │   ├── likeprompt/page.jsx           # Prompts liked by the user
+│   │   ├── privateprompt/page.jsx        # User's private prompts only
+│   │   └── publicprompt/page.jsx         # User's public prompts only
+│   │
+│   ├── public-prompts/page.jsx           # Public prompts discovery page
+│   │
+│   ├── user/                             # Auth & profile related pages
+│   │   ├── forgot-password/page.jsx      # Request password reset (OTP flow)
+│   │   ├── login/page.jsx                # Login UI
+│   │   ├── profile/page.jsx              # User profile & settings UI
+│   │   └── register/page.jsx             # Registration UI (OTP-based)
+│   │
+│   ├── layout.jsx                        # Root layout (providers, shared UI)
+│   ├── loading.jsx                       # Global loading / suspense fallback
+│   └── page.jsx                          # Home page (landing / feed)
 │
-├── components/                     # React components
-│   ├── shared/                     # Shared components (Navbar, Footer, Provider)
-│   ├── ui/                         # UI components (Hero, Features, Trending)
-│   ├── DataState.jsx               # Data state handler
-│   ├── LikeButton.jsx              # Like button component
-│   ├── PromptCard.jsx              # Prompt display card
-│   ├── PromptDetailModel.jsx       # Prompt detail modal
-│   ├── PromptGrid.jsx              # Grid layout for prompts
-│   ├── ShareMenu.jsx               # Share menu
-│   └── Toolbar.jsx                 # Action toolbar
+├── components/                           # Reusable React components
+│   ├── shared/                           # Layout and app-wide shared components
+│   │   ├── Footer.jsx                    # Global footer (links, branding)
+│   │   ├── Navbar.jsx                    # Top navigation bar (auth, search, links)
+│   │   └── Provider.jsx                  # Global context providers (session, theme, etc.)
+│   │
+│   ├── ui/                               # Home / marketing UI components
+│   │   ├── FeaturedCarousel.jsx          # Carousel of featured or trending prompts
+│   │   └── Herosection.jsx              # Hero section for landing page
+│   │
+│   ├── DataState.jsx                     # Handles loading/error/empty data states
+│   ├── LikeButton.jsx                    # Like/unlike button with optimistic UI
+│   ├── PromptCard.jsx                    # Card for displaying a single prompt summary
+│   ├── PromptDetailModel.jsx             # Modal for full prompt details & actions
+│   ├── PromptGrid.jsx                    # Responsive grid layout for prompt lists
+│   ├── ShareMenu.jsx                     # Share dropdown/menu for prompts
+│   └── Toolbar.jsx                       # Action toolbar (filters, sorting, etc.)
 │
-├── lib/                            # Libraries and utilities
-│   ├── apiHelpers.js               # API helper functions
-│   ├── authHelper.js               # Auth helpers
-│   ├── cloudinary.js               # Cloudinary configuration
-│   ├── env-validation.js           # Environment variable validation
-│   ├── error-handler.js            # Error handling utilities
-│   ├── prisma.js                   # Prisma client instance
-│   ├── promptApi.js                # Prompt API utilities
-│   ├── sendotp.js                  # OTP sending utility
-│   └── validation.js               # Input validation helpers
+├── data/                                # Static JSON and seed-style data
+│   └── categories.json                  # Category definitions used across the app
 │
-├── prisma/                         # Database ORM
-│   └── schema.prisma               # Prisma schema definition
+├── lib/                                 # Server/client-side utilities & configs
+│   ├── apiHelpers.js                    # Client helpers for calling API routes
+│   ├── authHelper.js                    # Auth utilities (JWT, session helpers)
+│   ├── cloudinary.js                    # Cloudinary SDK config & upload helpers
+│   ├── env-validation.js                # Environment variable validation (runtime)
+│   ├── error-handler.js                 # Centralized error handling helpers
+│   ├── prisma.js                        # Prisma client instance (singleton)
+│   ├── promptApi.js                     # Higher-level prompt API helpers
+│   ├── sendotp.js                       # Nodemailer-based OTP sender
+│   └── validation.js                    # Input validation schemas & utilities
 │
-├── public/                         # Static assets
+├── prisma/                              # Prisma ORM configuration
+│   └── schema.prisma                    # Database schema (models, relations)
 │
-├── services/                       # Business logic services
-│   ├── likeService.js              # Like functionality logic
-│   ├── otpService.js               # OTP logic
-│   ├── promptService.js            # Prompt logic
-│   └── userService.js              # User logic
+├── public/                              # Static public assets served by Next.js
+│   └── ...                              # Logos, images, icons, etc.
 │
-├── styles/                         # Global styles
+├── services/                            # Business/domain logic (used by routes)
+│   ├── likeService.js                   # Like/unlike logic, constraints, counts
+│   ├── otpService.js                    # OTP generation, storage, and validation
+│   ├── promptService.js                 # Core prompt CRUD and querying logic
+│   └── userService.js                   # User profile and account logic
 │
-├── .env                            # Environment variables
-├── .gitignore                      # Git ignore file
-├── eslint.config.mjs               # ESLint config
-├── jsconfig.json                   # JS Config
-├── next.config.mjs                 # Next.js config
-├── package.json                    # Dependencies and scripts
-├── postcss.config.mjs              # PostCSS config
-└── README.md                       # Documentation
+├── styles/                              # Global styling
+│   └── globals.css                      # Global Tailwind / base styles
+│
+├── .env                                 # Environment variables (local/dev)
+├── .gitignore                           # Git ignore rules
+├── Dockerfile                           # Containerization config for deployment
+├── eslint.config.mjs                    # ESLint configuration
+├── jsconfig.json                        # JS/TS path aliases and compiler options
+├── next.config.mjs                      # Next.js configuration
+├── package.json                         # Dependencies and npm scripts
+├── package-lock.json                    # Locked dependency tree
+├── postcss.config.mjs                   # PostCSS configuration
+├── prisma.config.ts                     # Prisma CLI / tooling configuration
+└── README.md                            # Project documentation (this file)
 ```
 
 ## API Endpoints
