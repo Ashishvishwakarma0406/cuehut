@@ -1,7 +1,6 @@
 import Navbar from '@/components/shared/Navbar'
 import '../styles/globals.css'
 import Footer from '@/components/shared/Footer'
-import Providers from '@/components/shared/Provider'
 
 export default function RootLayout({ children }) {
   return (

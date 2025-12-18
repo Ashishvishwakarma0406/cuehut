@@ -5,111 +5,141 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import PromptCard from "@/components/PromptCard";
 import PromptDetailModal from "@/components/PromptDetailModel";
-import { Loader2 } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
+import { 
+  fetchAuthStatus, 
+  fetchMyPrompts, 
+  deletePrompt, 
+  invalidateMyPromptsCaches 
+} from "@/lib/cachedApi";
 
 export default function MyPromptsPage() {
   const [prompts, setPrompts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
   const [activeView, setActiveView] = useState("all");
   const [userId, setUserId] = useState(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const router = useRouter();
 
-  // Modal state (was missing — added)
+  // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState("view");
   const [selected, setSelected] = useState(null);
 
-  // AUTH-CHECK (new)
+  // AUTH-CHECK with caching (optimized)
   useEffect(() => {
+    let cancelled = false;
+    
     const verify = async () => {
       try {
-        const r = await fetch("/api/user/me", {
-          credentials: "include",
-          cache: "no-store",
-        });
+        // Use cached auth check
+        const isAuthenticated = await fetchAuthStatus();
+        
+        if (!cancelled) {
+          if (isAuthenticated === false) {
+            router.replace("/user/login");
+            return;
+          }
 
-        if (!r.ok) {
-          router.replace("/user/login");
-          return;
+          // If authenticated, fetch user details
+          const r = await fetch("/api/user/me", {
+            credentials: "include",
+            cache: "no-store",
+          });
+
+          if (!r.ok) {
+            router.replace("/user/login");
+            return;
+          }
+
+          const data = await r.json();
+          setUserId(data?.user?.id || null);
         }
-
-        const data = await r.json();
-        setUserId(data?.user?.id || null);
-      } catch {
-        router.replace("/user/login");
+      } catch (err) {
+        console.error("Auth check failed:", err);
+        if (!cancelled) router.replace("/user/login");
       }
     };
 
     verify();
+    
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
-  // Fetch prompts when tab/user changes
+  // Fetch prompts when tab/user changes (with caching)
   useEffect(() => {
     if (!userId) return;
+
+    let cancelled = false;
 
     const load = async () => {
       try {
         setLoading(true);
         setError("");
 
-        let api = "/api/prompts/mine";
-        if (activeView === "private") api = "/api/prompts/privateprompt";
-        if (activeView === "liked") api = "/api/prompts/liked";
-
-        const r = await fetch(api, {
-          credentials: "include",
-          cache: "no-store",
+        // Use cached fetch function
+        const result = await fetchMyPrompts({
+          view: activeView,
+          userId: userId,
+          forceRefresh: isRefreshing,
         });
 
-        if (r.status === 401) {
-          router.replace("/user/login");
-          return;
+        if (!cancelled) {
+          // Check if needs authentication
+          if (result.needsAuth) {
+            router.replace("/user/login");
+            return;
+          }
+
+          setPrompts(result.prompts);
         }
-
-        const data = await r.json();
-        let list = data.prompts || [];
-
-        if (activeView === "public") {
-          list = list.filter((p) => p.ownerId === userId && p.visibility === "public");
-        }
-
-        if (activeView === "liked") {
-          list = list.filter((p) => p.ownerId !== userId);
-        }
-
-        setPrompts(list);
       } catch (err) {
-        setError("Failed to fetch prompts");
+        console.error("Failed to fetch prompts:", err);
+        if (!cancelled) {
+          setError("Failed to fetch prompts");
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setIsRefreshing(false);
+        }
       }
     };
 
     load();
-  }, [activeView, userId, router]);
 
-  // HARD DELETE prompt
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView, userId, router, isRefreshing]);
+
+  // HARD DELETE prompt (with cache invalidation)
   const handleDelete = async (id) => {
     if (!id) return;
     if (!confirm("This will permanently delete this prompt. Continue?")) return;
 
     const prev = prompts;
+    // Optimistic update
     setPrompts((curr) => curr.filter((p) => p.id !== id));
 
     try {
-      const r = await fetch(`/api/prompts/${id}?hard=1`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-
-      if (!r.ok) throw new Error(await r.text());
+      await deletePrompt(id, true);
+      // Cache is automatically invalidated in deletePrompt function
     } catch (e) {
       alert(e.message || "Failed to delete");
+      // Rollback on error
       setPrompts(prev);
     }
+  };
+
+  // Manual refresh function
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    invalidateMyPromptsCaches();
   };
 
   // MODAL HELPERS
@@ -133,19 +163,24 @@ export default function MyPromptsPage() {
   const applySaved = (updated) => {
     setPrompts((curr) => curr.map((p) => (p.id === updated.id ? updated : p)));
     setSelected(updated);
+    // Invalidate cache since data changed
+    invalidateMyPromptsCaches();
   };
 
-  // UI fallback - loading
-  if (loading) {
+  // UI fallback - initial loading (only on first load)
+  if (loading && !userId) {
     return (
       <div className="min-h-screen bg-[#121021] flex justify-center items-center p-6">
-        <Loader2 className="w-12 h-12 text-[#8B5CF6] animate-spin" />
+        <div className="flex items-center gap-3 text-blue-500">
+          <Loader2 className="w-8 h-8 animate-spin" />
+          <span>Loading...</span>
+        </div>
       </div>
     );
   }
 
   // UI fallback - error
-  if (error) {
+  if (error && prompts.length === 0) {
     return (
       <div className="min-h-screen bg-[#121021] text-white flex flex-col gap-4 justify-center items-center p-6">
         <p className="text-red-400">{error}</p>
@@ -171,17 +206,31 @@ export default function MyPromptsPage() {
       <div className="max-w-7xl mx-auto">
         {/* Header + tabs */}
         <div className="mb-8">
-          <h1 className="text-3xl sm:text-4xl font-extrabold mb-4">
-            {activeView === "public"
-              ? "My Public Prompts"
-              : activeView === "private"
-                ? "My Private Prompts"
-                : activeView === "liked"
-                  ? "Liked Prompts"
-                  : "My Prompts"}
-          </h1>
+          <div className="flex items-start justify-between mb-4">
+            <h1 className="text-3xl sm:text-4xl font-extrabold">
+              {activeView === "public"
+                ? "My Public Prompts"
+                : activeView === "private"
+                  ? "My Private Prompts"
+                  : activeView === "liked"
+                    ? "Liked Prompts"
+                    : "My Prompts"}
+            </h1>
 
-          {/* horizontally scrollable tab bar on small screens */}
+            {/* Refresh button */}
+            <button
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#1e1b2a] border border-[#2a273b] text-gray-300 hover:bg-[#2a273b] disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label="Refresh prompts"
+              title="Refresh to get latest data"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span className="text-sm hidden sm:inline">Refresh</span>
+            </button>
+          </div>
+
+          {/* Horizontally scrollable tab bar on small screens */}
           <div
             className="flex gap-3 mb-3 overflow-x-auto pb-1"
             role="tablist"
@@ -190,7 +239,10 @@ export default function MyPromptsPage() {
             {filterButtons.map((btn) => (
               <button
                 key={btn.key}
-                onClick={() => setActiveView(btn.key)}
+                onClick={() => {
+                  setActiveView(btn.key);
+                  setLoading(true); // Show loading indicator during transition
+                }}
                 role="tab"
                 aria-selected={activeView === btn.key}
                 className={`flex-shrink-0 px-4 py-2 rounded-lg transition
@@ -201,15 +253,24 @@ export default function MyPromptsPage() {
             ))}
           </div>
 
-          <p className="text-gray-400 text-sm">
-            {prompts.length
-              ? `${prompts.length} prompt${prompts.length === 1 ? "" : "s"}`
-              : "No prompts found"}
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="text-gray-400 text-sm">
+              {loading && activeView ? (
+                <span className="flex items-center gap-2">
+                  <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-300 border-t-transparent" />
+                  Loading...
+                </span>
+              ) : prompts.length ? (
+                `${prompts.length} prompt${prompts.length === 1 ? "" : "s"}`
+              ) : (
+                "No prompts found"
+              )}
+            </p>
+          </div>
         </div>
 
         {/* Empty state */}
-        {prompts.length === 0 ? (
+        {!loading && prompts.length === 0 ? (
           <div className="text-center py-12 sm:py-16">
             <p className="text-gray-400 mb-6">
               {activeView === "liked"
@@ -245,7 +306,7 @@ export default function MyPromptsPage() {
                   imageUrl={p.media?.[0] || null}
                   authorName={p.owner?.name || p.owner?.username}
                   likes={p.likesCount}
-                  showLikeCount={isOwn} // Only show on own prompts
+                  showLikeCount={isOwn}
                   onDetails={() => openDetailsFor(p)}
                   onUpdate={isOwn ? () => openEditFor(p) : undefined}
                   onDelete={isOwn ? () => handleDelete(p.id) : undefined}
@@ -263,6 +324,7 @@ export default function MyPromptsPage() {
         prompt={selected}
         onClose={closeModal}
         onSaved={applySaved}
+        isOwner={userId && selected && selected.ownerId === userId}
       />
     </div>
   );

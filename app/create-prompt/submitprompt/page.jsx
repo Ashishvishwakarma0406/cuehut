@@ -1,8 +1,11 @@
 // app/create-prompt/submitprompt/page.jsx
 "use client";
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { fetchAuthStatus, fetchCategories } from '@/lib/cachedApi';
 
 const SubmitPromptForm = () => {
+  const router = useRouter();
   const [formData, setFormData] = useState({
     title: '',
     category: '',
@@ -14,21 +17,48 @@ const SubmitPromptForm = () => {
   const [message, setMessage] = useState('');
   const [categories, setCategories] = useState([]);
   const [catLoading, setCatLoading] = useState(true);
+  const [authChecked, setAuthChecked] = useState(false);
 
+  // PROTECTION: Check authentication first
   useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const isAuthenticated = await fetchAuthStatus();
+        if (!cancelled) {
+          if (isAuthenticated === false) {
+            router.push("/user/login");
+          } else {
+            setAuthChecked(true);
+          }
+        }
+      } catch (err) {
+        console.error("Auth check failed:", err);
+        if (!cancelled) router.push("/user/login");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  // Load categories with caching
+  useEffect(() => {
+    if (!authChecked) return; // Wait for auth check
+    
     (async () => {
       try {
         setCatLoading(true);
-        const r = await fetch('/api/categories', { cache: 'no-store' });
-        const data = await r.json();
-        setCategories(data?.categories || []);
-      } catch {
-        setCategories([]); // fallback to empty; UI will disable dropdown
+        const cats = await fetchCategories();
+        setCategories(cats);
+      } catch (error) {
+        console.error("Failed to load categories:", error);
+        setCategories([]);
       } finally {
         setCatLoading(false);
       }
     })();
-  }, []);
+  }, [authChecked]);
 
   const handleInputChange = (e) => {
     const { id, value } = e.target;
@@ -71,6 +101,18 @@ const SubmitPromptForm = () => {
       setLoading(false);
     }
   };
+
+  // Show nothing while checking auth
+  if (!authChecked) {
+    return (
+      <div className="bg-[#121021] min-h-screen text-white flex items-center justify-center">
+        <div className="flex items-center gap-3 text-blue-500">
+          <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-blue-300 border-t-transparent" />
+          <span>Loading...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-[#121021] min-h-screen text-white font-sans py-16 px-4 sm:px-8 lg:px-20">
@@ -192,7 +234,7 @@ const SubmitPromptForm = () => {
           <div className="mt-8 flex justify-center">
             <button
               type="submit"
-              className="w-full text-center bg-emerald-500 hover:bg-emerald-600 text-white font-medium py-2 px-10 rounded-md transition-colors duration-200 max-w-sm"
+              className="w-full text-center bg-emerald-500 hover:bg-emerald-600 text-white font-medium py-2 px-10 rounded-md transition-colors duration-200 max-w-sm disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={loading}
             >
               {loading ? 'Submitting...' : 'Submit Prompt'}
@@ -209,4 +251,5 @@ const SubmitPromptForm = () => {
     </div>
   );
 };
+
 export default SubmitPromptForm;
