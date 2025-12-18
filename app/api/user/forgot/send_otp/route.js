@@ -1,3 +1,4 @@
+// app/api/user/forgot/send_otp/route.js
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { sendEmailOtp } from "@/lib/sendotp";

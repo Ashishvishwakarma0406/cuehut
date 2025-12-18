@@ -1,3 +1,4 @@
+// app/api/user/forgot/verify_otp/route.js
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 

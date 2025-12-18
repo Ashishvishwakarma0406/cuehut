@@ -114,7 +114,6 @@ const LoginForm = () => {
       <div className="min-h-screen bg-[#110e19] text-white flex items-center justify-center py-10 px-4">
         <div className="text-center">
           <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-t-transparent border-white/40 mb-4" />
-          <div className="text-sm text-gray-300">Checking authentication…</div>
         </div>
       </div>
     );

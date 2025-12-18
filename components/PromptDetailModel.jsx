@@ -126,7 +126,8 @@ export default function PromptDetailModal({
 
   // ---- SAVE: upload -> send urls + publicIds -> PATCH ----
   const handleSave = async () => {
-    if (!prompt?._id) return;
+    // Use Prisma/SQL id field (not Mongo-style _id)
+    if (!prompt?.id) return;
     setSaving(true);
     try {
       let media = undefined;
@@ -153,7 +154,7 @@ export default function PromptDetailModal({
         ...(mediaPublicIds ? { mediaPublicIds } : {}),
       };
 
-      const res = await fetch(`/api/prompts/${prompt._id}`, {
+      const res = await fetch(`/api/prompts/${prompt.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

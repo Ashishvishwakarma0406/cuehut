@@ -1,4 +1,3 @@
-
 // app/user/register/page.jsx
 "use client";
 
@@ -57,6 +56,10 @@ const AccountCreationForm = () => {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  // Resend OTP state
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
   // auth-check state
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
@@ -102,6 +105,23 @@ const AccountCreationForm = () => {
     };
   }, [router]);
 
+  // Cooldown timer for resend OTP
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
   const handleSendOtp = async (e) => {
     e.preventDefault();
     setError("");
@@ -137,6 +157,7 @@ const AccountCreationForm = () => {
       if (res.ok) {
         setMsg(`OTP sent to ${email}`);
         setStep("otp");
+        setResendCooldown(60); // Start 60 second cooldown
       } else {
         setError(data.error || "Failed to send OTP. Please try again.");
       }
@@ -145,6 +166,39 @@ const AccountCreationForm = () => {
       setError("An unexpected error occurred. Please check your connection.");
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  // Resend OTP function
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0) return; // Prevent spam
+
+    setError("");
+    setMsg("");
+    setResendLoading(true);
+
+    try {
+      const res = await fetch("/api/user/send_register_otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, username, name, password }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setMsg("OTP resent successfully!");
+        setResendCooldown(60); // Reset cooldown to 60 seconds
+        
+        // Clear success message after 3 seconds
+        setTimeout(() => setMsg(""), 3000);
+      } else {
+        setError(data.error || "Failed to resend OTP. Please try again.");
+      }
+    } catch (err) {
+      console.error("Resend OTP error:", err);
+      setError("Failed to resend OTP. Please try again.");
+    } finally {
+      setResendLoading(false);
     }
   };
 
@@ -188,7 +242,7 @@ const AccountCreationForm = () => {
         value={name}
         setValue={setNameCb}
         autoComplete="name"
-        placeholder=""
+        placeholder="Enter your full name"
       />
 
       <InputField
@@ -198,7 +252,7 @@ const AccountCreationForm = () => {
         setValue={setUsernameCb}
         helperText="Allowed: letters, numbers, underscores, hyphens. 2–32 chars."
         autoComplete="username"
-        placeholder=""
+        placeholder="Choose a unique username"
       />
 
       <InputField
@@ -208,7 +262,7 @@ const AccountCreationForm = () => {
         value={email}
         setValue={setEmailCb}
         autoComplete="email"
-        placeholder=""
+        placeholder="your.email@example.com"
       />
 
       <InputField
@@ -219,7 +273,7 @@ const AccountCreationForm = () => {
         setValue={setPasswordCb}
         helperText="Minimum 6 characters"
         autoComplete="new-password"
-        placeholder=""
+        placeholder="Create a strong password"
       />
 
       <InputField
@@ -229,16 +283,23 @@ const AccountCreationForm = () => {
         value={confirmPassword}
         setValue={setConfirmPasswordCb}
         autoComplete="new-password"
-        placeholder=""
+        placeholder="Re-enter your password"
       />
 
       <button
         type="submit"
         disabled={isLoading}
         className="w-full py-3 font-semibold text-lg bg-[#a083f2] text-white rounded-md
-                   transition-transform hover:scale-105 disabled:opacity-50"
+                   transition-transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        {isLoading ? "Sending OTP..." : "Create Account"}
+        {isLoading ? (
+          <span className="flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            Sending OTP...
+          </span>
+        ) : (
+          "Create Account"
+        )}
       </button>
 
       {/* divider */}
@@ -262,7 +323,7 @@ const AccountCreationForm = () => {
         }}
         className="w-full py-3 font-semibold text-lg bg-[#a083f2] text-white 
                rounded-md flex items-center justify-center gap-3 
-               hover:scale-105 transition-transform disabled:opacity-50"
+               hover:scale-105 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
         aria-label="Continue with Google"
       >
         <FaGoogle className="w-5 h-5" />
@@ -280,27 +341,94 @@ const AccountCreationForm = () => {
 
   const renderOtp = () => (
     <form className="space-y-6" onSubmit={handleVerifyOtp}>
-      <div className="text-center mb-2">
-        <p className="text-sm text-gray-400">An OTP has been sent to your email.</p>
-        {msg && <p className="text-sm font-bold text-white mt-1">{msg}</p>}
+      <div className="bg-[#1a1828] border border-[#3e3b4a] rounded-lg p-4 mb-4">
+        <p className="text-sm text-gray-300">
+          OTP sent to: <strong className="text-white">{email}</strong>
+        </p>
+        <p className="text-xs text-gray-400 mt-1">
+          Check your email inbox (and spam folder)
+        </p>
       </div>
 
-      <InputField
-        id="otp"
-        label="Enter OTP"
-        value={otp}
-        setValue={setOtpCb}
-        autoComplete="one-time-code"
-      />
+      {msg && (
+        <div className="bg-green-500/10 border border-green-500/30 rounded-lg p-3">
+          <p className="text-green-400 text-sm">{msg}</p>
+        </div>
+      )}
+
+      <div>
+        <label htmlFor="otp" className="block text-sm font-medium text-white mb-1">
+          Enter OTP
+        </label>
+        <input
+          id="otp"
+          name="otp"
+          type="text"
+          value={otp}
+          onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          maxLength={6}
+          required
+          autoComplete="one-time-code"
+          className="w-full px-4 py-2 rounded-md bg-[#1a1828] border border-[#3e3b4a] 
+                     text-white text-center text-2xl tracking-widest
+                     focus:outline-none focus:ring-2 focus:ring-[#a083f2] transition"
+          placeholder="000000"
+        />
+        <p className="mt-1 text-xs text-gray-500 text-center">6-digit code</p>
+      </div>
 
       <button
         type="submit"
         disabled={isLoading}
         className="w-full py-3 font-semibold text-lg bg-[#a083f2] text-white rounded-md
-                   transition-transform hover:scale-105 disabled:opacity-50"
+                   transition-transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        {isLoading ? "Verifying..." : "Verify OTP"}
+        {isLoading ? (
+          <span className="flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            Verifying...
+          </span>
+        ) : (
+          "Verify OTP"
+        )}
       </button>
+
+      {/* RESEND OTP BUTTON */}
+      <div className="text-center">
+        <button
+          type="button"
+          onClick={handleResendOtp}
+          disabled={resendCooldown > 0 || resendLoading}
+          className="text-sm text-[#a083f2] hover:underline disabled:text-gray-500 disabled:no-underline disabled:cursor-not-allowed transition-colors"
+        >
+          {resendLoading ? (
+            <span className="flex items-center justify-center gap-2">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              Sending...
+            </span>
+          ) : resendCooldown > 0 ? (
+            `Resend OTP in ${resendCooldown}s`
+          ) : (
+            "Resend OTP"
+          )}
+        </button>
+      </div>
+
+      <div className="text-center text-sm text-gray-400">
+        <button
+          type="button"
+          onClick={() => {
+            setStep("form");
+            setOtp("");
+            setError("");
+            setMsg("");
+            setResendCooldown(0);
+          }}
+          className="text-[#a083f2] hover:underline"
+        >
+          ← Back to form
+        </button>
+      </div>
     </form>
   );
 
@@ -312,7 +440,6 @@ const AccountCreationForm = () => {
         <div className="relative z-10">
           <div className="flex flex-col items-center gap-4">
             <Loader2 className="w-8 h-8 animate-spin text-[#a083f2]" />
-            <p className="text-sm text-gray-400">Checking authentication…</p>
           </div>
         </div>
 
@@ -351,10 +478,21 @@ const AccountCreationForm = () => {
 
         {/* Card */}
         <div className="bg-[#2a273b] rounded-lg shadow-lg p-6 sm:p-10 max-w-md mx-auto">
-          <h2 className="text-2xl font-bold text-center mb-6">Create Your Account</h2>
+          <h2 className="text-2xl font-bold text-center mb-6">
+            {step === "form" ? "Create Your Account" : "Verify Your Email"}
+          </h2>
 
-          {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
-          {msg && step === "form" && <p className="text-green-400 text-sm mb-4">{msg}</p>}
+          {error && (
+            <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 mb-4">
+              <p className="text-red-400 text-sm">{error}</p>
+            </div>
+          )}
+
+          {msg && step === "form" && (
+            <div className="bg-green-500/10 border border-green-500/30 rounded-lg p-3 mb-4">
+              <p className="text-green-400 text-sm">{msg}</p>
+            </div>
+          )}
 
           {step === "form" ? renderForm() : renderOtp()}
         </div>

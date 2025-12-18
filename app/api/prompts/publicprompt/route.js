@@ -40,7 +40,7 @@ export async function GET(req) {
     ) {
       const rows = await prisma.$queryRaw`
         SELECT *
-        FROM "Prompt"
+        FROM "prompts"
         WHERE "visibility" = 'public' AND "isDeleted" = false
         ORDER BY RANDOM()
         LIMIT ${limit}
