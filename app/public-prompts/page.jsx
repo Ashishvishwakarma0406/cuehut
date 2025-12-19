@@ -396,7 +396,7 @@ export default function PublicPromptsPage() {
                   promptSnippet={p.promptContent?.substring(0, 100) || ""}
                   fullPrompt={p.promptContent}
                   imageUrl={p.media?.[0] || p.imageUrl}
-                  authorName={p.owner?.name || p.owner?.username || "Unknown"}
+                  authorName={p.owner?.username || p.owner?.name}
                   authorImageUrl={p.owner?.imageUrl}
                   likes={p.likesCount ?? 0}
                   showLikeCount={false}

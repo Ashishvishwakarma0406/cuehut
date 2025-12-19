@@ -1,4 +1,3 @@
-// app/api/prompts/route.js
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import cloudinary from "@/lib/cloudinary";
@@ -7,100 +6,124 @@ import { sanitizeString, isValidFileType, isValidFileSize } from "@/lib/validati
 
 export const runtime = "nodejs";
 
+// ✅ FINAL: Optimized Cloudinary upload helper
 async function uploadFileToCloudinary(file) {
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
 
-  const resource_type = file.type?.startsWith("video/")
-    ? "video"
-    : file.type?.startsWith("image/")
-    ? "image"
-    : "auto";
+  const isVideo = file.type?.startsWith("video/");
+
+  const uploadOptions = {
+    folder: "promteplat/prompts",
+    resource_type: isVideo ? "video" : "image",
+    fetch_format: "auto",
+    use_filename: false,
+    unique_filename: true,
+    overwrite: false,
+  };
+
+  if (isVideo) {
+    // ✅ Near-lossless video compression (~40–70%)
+    uploadOptions.quality = "auto:eco";
+    uploadOptions.video_codec = "auto";
+    uploadOptions.bit_rate = "auto";
+  } else {
+    // ✅ Near-lossless image compression (~30–50%)
+    uploadOptions.quality = "auto:good";
+    uploadOptions.flags = "progressive";
+  }
 
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { folder: "promteplat/prompts", resource_type },
+      uploadOptions,
       (err, res) => (err ? reject(err) : resolve(res))
     );
     stream.end(buffer);
   });
 }
 
+// ======================= GET PUBLIC PROMPTS =======================
 export async function GET() {
   try {
-    // ✅ Only return public prompts (security: don't expose private prompts)
     const prompts = await prisma.prompt.findMany({
-      where: { 
+      where: {
         visibility: "public",
-        isDeleted: false 
+        isDeleted: false,
       },
-      include: { owner: { select: { id: true, name: true, username: true } } },
+      include: {
+        owner: { select: { id: true, name: true, username: true } },
+      },
       orderBy: { createdAt: "desc" },
-      take: 100, // Limit results to prevent DoS
+      take: 100,
     });
 
     return NextResponse.json(prompts, { status: 200 });
   } catch (err) {
     console.error("GET /api/prompts error:", err);
-    return NextResponse.json({ error: "Failed to fetch prompts" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to fetch prompts" },
+      { status: 500 }
+    );
   }
 }
 
+// ======================= CREATE PROMPT =======================
 export async function POST(request) {
   try {
     const userId = await getUserIdFromRequest(request);
-    if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
     const formData = await request.formData();
 
-    const titleRaw = String(formData.get("title") || "");
-    const categoryRaw = String(formData.get("category") || "");
+    const title = sanitizeString(String(formData.get("title") || ""), 200);
+    const category = sanitizeString(String(formData.get("category") || ""), 50);
     const visibilityRaw = String(formData.get("visibility") || "private");
-    const promptRaw = String(formData.get("prompt") || "");
+    const promptText = sanitizeString(String(formData.get("prompt") || ""), 10000);
 
-    const title = sanitizeString(titleRaw, 200);
-    const category = sanitizeString(categoryRaw, 50);
     const visibility = visibilityRaw === "public" ? "public" : "private";
-    const promptText = sanitizeString(promptRaw, 10000);
 
     if (!title || !category || !promptText) {
-      return NextResponse.json({ error: "title, category, and prompt are required" }, { status: 400 });
+      return NextResponse.json(
+        { error: "title, category, and prompt are required" },
+        { status: 400 }
+      );
     }
 
-    // collect files
-    const files = formData.getAll("files").filter((f) => f && typeof f.arrayBuffer === "function");
+    const files = formData
+      .getAll("files")
+      .filter((f) => f && typeof f.arrayBuffer === "function");
+
     if (files.length > 10) {
-      return NextResponse.json({ error: "Maximum 10 files allowed" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Maximum 10 files allowed" },
+        { status: 400 }
+      );
     }
 
     const mediaUrls = [];
 
     for (const file of files) {
       try {
-        // ✅ VALIDATE FILE NAME (prevent path traversal)
         const fileName = file.name || "";
+
+        // Security checks
         if (fileName.includes("..") || fileName.includes("/") || fileName.includes("\\")) {
-          console.warn("Skipping suspicious file name:", file.name);
           continue;
         }
 
-        // ✅ VALIDATE FILE TYPE
-        if (!isValidFileType(file, ["image", "video"])) {
-          console.warn("Skipping invalid file type:", file.name);
-          continue;
-        }
+        if (!isValidFileType(file, ["image", "video"])) continue;
 
-        // ✅ VALIDATE FILE SIZE
         const maxMB = file.type?.startsWith("video/") ? 50 : 10;
-        if (!isValidFileSize(file, maxMB)) {
-          console.warn("Skipping file over size limit:", file.name);
-          continue;
-        }
+        if (!isValidFileSize(file, maxMB)) continue;
 
         const uploaded = await uploadFileToCloudinary(file);
-        if (uploaded?.secure_url) mediaUrls.push(uploaded.secure_url);
-      } catch (uploadError) {
-        console.error("File upload error for", file.name, uploadError);
+        if (uploaded?.secure_url) {
+          mediaUrls.push(uploaded.secure_url);
+        }
+      } catch (e) {
+        console.error("Upload failed:", file.name, e);
       }
     }
 
@@ -113,12 +136,17 @@ export async function POST(request) {
         promptContent: promptText.trim(),
         media: mediaUrls,
       },
-      include: { owner: { select: { id: true, name: true, username: true } } },
+      include: {
+        owner: { select: { id: true, name: true, username: true } },
+      },
     });
 
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     console.error("POST /api/prompts error:", err);
-    return NextResponse.json({ error: "Failed to create prompt" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to create prompt" },
+      { status: 500 }
+    );
   }
 }

@@ -36,17 +36,20 @@ function getPublicIdFromUrl(url) {
 }
 
 export async function GET(req, { params }) {
+  let id;
   try {
+    const resolvedParams = await params;
+    id = resolvedParams.id;
     // ✅ VALIDATE UUID
     const { isValidUUID } = await import("@/lib/validation");
-    if (!isValidUUID(params.id)) {
+    if (!isValidUUID(id)) {
       return NextResponse.json({ error: "Invalid ID format" }, { status: 400 });
     }
 
     const userId = await getUserIdFromRequest(req); // May be null
 
     const prompt = await prisma.prompt.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         owner: { select: { id: true, name: true, username: true } }
       }
@@ -64,16 +67,19 @@ export async function GET(req, { params }) {
 
     return NextResponse.json(prompt, { status: 200 });
   } catch (err) {
-    console.error(`GET prompt ${params.id} error:`, err);
+    console.error(`GET prompt ${id || 'unknown'} error:`, err);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
 
 export async function PATCH(req, { params }) {
+  let id;
   try {
+    const resolvedParams = await params;
+    id = resolvedParams.id;
     // ✅ VALIDATE UUID
     const { isValidUUID, sanitizeString } = await import("@/lib/validation");
-    if (!isValidUUID(params.id)) {
+    if (!isValidUUID(id)) {
       return NextResponse.json({ error: "Invalid ID format" }, { status: 400 });
     }
 
@@ -83,7 +89,7 @@ export async function PATCH(req, { params }) {
     const body = await req.json().catch(() => null);
     if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
 
-    const prompt = await prisma.prompt.findUnique({ where: { id: params.id } });
+    const prompt = await prisma.prompt.findUnique({ where: { id } });
     if (!prompt) return NextResponse.json({ error: "Prompt Not Found" }, { status: 404 });
 
     if (prompt.ownerId !== userId)
@@ -157,7 +163,7 @@ export async function PATCH(req, { params }) {
     }
 
     const updated = await prisma.prompt.update({
-      where: { id: params.id },
+      where: { id },
       data: updateData,
       include: {
         owner: { select: { id: true, name: true, username: true } }
@@ -166,16 +172,19 @@ export async function PATCH(req, { params }) {
 
     return NextResponse.json(updated, { status: 200 });
   } catch (err) {
-    console.error(`PATCH prompt ${params.id} error:`, err);
+    console.error(`PATCH prompt ${id || 'unknown'} error:`, err);
     return NextResponse.json({ error: "Error Updating Prompt" }, { status: 500 });
   }
 }
 
 export async function DELETE(req, { params }) {
+  let id;
   try {
+    const resolvedParams = await params;
+    id = resolvedParams.id;
     // ✅ VALIDATE UUID
     const { isValidUUID } = await import("@/lib/validation");
-    if (!isValidUUID(params.id)) {
+    if (!isValidUUID(id)) {
       return NextResponse.json({ error: "Invalid ID format" }, { status: 400 });
     }
 
@@ -185,7 +194,7 @@ export async function DELETE(req, { params }) {
     const url = new URL(req.url);
     const hard = url.searchParams.get("hard");
 
-    const prompt = await prisma.prompt.findUnique({ where: { id: params.id } });
+    const prompt = await prisma.prompt.findUnique({ where: { id } });
     if (!prompt) return NextResponse.json({ error: "Prompt Not Found" }, { status: 404 });
 
     if (prompt.ownerId !== userId)
@@ -208,7 +217,7 @@ export async function DELETE(req, { params }) {
         })
       );
 
-      await prisma.prompt.delete({ where: { id: params.id } });
+      await prisma.prompt.delete({ where: { id } });
 
       return NextResponse.json(
         { message: "Prompt and media permanently deleted", hardDeleted: true },
@@ -217,7 +226,7 @@ export async function DELETE(req, { params }) {
     }
 
     await prisma.prompt.update({
-      where: { id: params.id },
+      where: { id },
       data: { isDeleted: true, deletedAt: new Date() }
     });
 
@@ -226,7 +235,7 @@ export async function DELETE(req, { params }) {
       { status: 200 }
     );
   } catch (err) {
-    console.error(`DELETE prompt ${params.id} error:`, err);
+    console.error(`DELETE prompt ${id || 'unknown'} error:`, err);
     return NextResponse.json({ error: "Error deleting prompt" }, { status: 500 });
   }
 }

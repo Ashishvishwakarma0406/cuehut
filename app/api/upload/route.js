@@ -1,102 +1,116 @@
-// app/api/upload/route.js
 import cloudinary from "@/lib/cloudinary";
 import { getUserIdFromRequest } from "@/lib/apiHelpers";
 import { isValidFileType, isValidFileSize } from "@/lib/validation";
 
 export const runtime = "nodejs";
 
+async function uploadFileToCloudinary(file) {
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const isVideo = file.type?.startsWith("video/");
+
+  const options = {
+    folder: "promteplat/prompts",
+    resource_type: isVideo ? "video" : "image",
+    fetch_format: "auto",
+    use_filename: false,
+    unique_filename: true,
+    overwrite: false,
+  };
+
+  if (isVideo) {
+    options.quality = "auto:eco";
+    options.video_codec = "auto";
+    options.bit_rate = "auto";
+  } else {
+    options.quality = "auto:good";
+    options.flags = "progressive";
+  }
+
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      options,
+      (err, res) => (err ? reject(err) : resolve(res))
+    );
+    stream.end(buffer);
+  });
+}
+
 export async function POST(req) {
   try {
-    // ✅ REQUIRE AUTHENTICATION
     const userId = await getUserIdFromRequest(req);
     if (!userId) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const form = await req.formData();
-    const files = form.getAll("files").filter(Boolean);
-    if (!files.length) return Response.json({ error: "No files provided" }, { status: 400 });
+    const formData = await req.formData();
+    const files = formData.getAll("files").filter(Boolean);
 
-    // Validate file count
+    if (!files.length) {
+      return Response.json({ error: "No files provided" }, { status: 400 });
+    }
+
     if (files.length > 10) {
       return Response.json({ error: "Maximum 10 files allowed" }, { status: 400 });
     }
 
     const items = [];
-    const errors = [];
+    const warnings = [];
 
-    // Process files sequentially to avoid overwhelming the server
     for (const file of files) {
       try {
-        // ✅ VALIDATE FILE NAME (prevent path traversal)
         const fileName = file.name || "";
-        if (fileName.includes("..") || fileName.includes("/") || fileName.includes("\\")) {
-          errors.push(`Invalid file name: ${file.name}`);
+
+        if (
+          fileName.includes("..") ||
+          fileName.includes("/") ||
+          fileName.includes("\\")
+        ) {
+          warnings.push(`Invalid filename: ${fileName}`);
           continue;
         }
 
-        // ✅ Validate file type
         if (!isValidFileType(file, ["image", "video"])) {
-          errors.push(`Invalid file type: ${file.name}`);
+          warnings.push(`Invalid file type: ${fileName}`);
           continue;
         }
 
-        // ✅ Validate file size
-        const maxSizeMB = file.type?.startsWith("video/") ? 50 : 10;
-        if (!isValidFileSize(file, maxSizeMB)) {
-          errors.push(`File too large: ${file.name}. Maximum ${maxSizeMB}MB.`);
+        const maxMB = file.type?.startsWith("video/") ? 50 : 10;
+        if (!isValidFileSize(file, maxMB)) {
+          warnings.push(`File too large: ${fileName}`);
           continue;
         }
 
-        const arrayBuffer = await file.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
-        const resource_type = file.type?.startsWith("video/")
-          ? "video"
-          : file.type?.startsWith("image/")
-          ? "image"
-          : "auto";
-
-        const uploaded = await new Promise((resolve, reject) => {
-          const stream = cloudinary.uploader.upload_stream(
-            { folder: "promteplat/prompts", resource_type },
-            (error, result) => (error ? reject(error) : resolve(result))
-          );
-          stream.end(buffer);
-        });
+        const uploaded = await uploadFileToCloudinary(file);
 
         items.push({
           url: uploaded.secure_url,
-          publicId: uploaded.public_id, // <-- we'll use this to delete later
+          publicId: uploaded.public_id,
           resourceType: uploaded.resource_type,
+          bytes: uploaded.bytes,
         });
-      } catch (fileError) {
-        console.error(`Error uploading file ${file.name}:`, fileError);
-        errors.push(`Failed to upload ${file.name}: ${fileError.message}`);
+      } catch (err) {
+        warnings.push(`Upload failed: ${file.name}`);
       }
     }
 
-    // If all files failed, return error
-    if (items.length === 0 && errors.length > 0) {
+    if (!items.length) {
       return Response.json(
-        { error: "All files failed to upload", details: errors },
+        { error: "All uploads failed", warnings },
         { status: 400 }
       );
     }
 
-    // Return results with any errors as warnings
-    const response = {
-      urls: items.map(i => i.url),
-      publicIds: items.map(i => i.publicId),
-      items,
-    };
-
-    if (errors.length > 0) {
-      response.warnings = errors;
-    }
-
-    return Response.json(response, { status: items.length > 0 ? 201 : 400 });
-  } catch (e) {
-    console.error("Upload error:", e);
+    return Response.json(
+      {
+        urls: items.map((i) => i.url),
+        publicIds: items.map((i) => i.publicId),
+        items,
+        warnings: warnings.length ? warnings : undefined,
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    console.error("Upload API error:", err);
     return Response.json({ error: "Upload failed" }, { status: 500 });
   }
 }

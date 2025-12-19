@@ -42,6 +42,25 @@ const PromptCard = ({
   isOwner = false,
 }) => {
   const VisibilityIcon = visibility === "public" ? Globe : Lock;
+  const fallbackImage = "/images/preview.png";
+
+  // Normalize the incoming image so empty strings/arrays still show the placeholder
+  const resolvedImage = (() => {
+    if (!imageUrl) return fallbackImage;
+  
+    const url = Array.isArray(imageUrl) ? imageUrl[0] : imageUrl;
+  
+    if (
+      typeof url !== "string" ||
+      url.trim() === "" ||
+      url.includes("placehold.co")
+    ) {
+      return fallbackImage;
+    }
+  
+    return url;
+  })();
+  
 
   const handleCopy = async () => {
     try {
@@ -77,13 +96,9 @@ const PromptCard = ({
       {/* Image */}
       <div className="relative">
         <img
-          src={imageUrl || "https://placehold.co/600x400/24223A/3e3b4a?text=Prompt+Image"}
+          src={resolvedImage || fallbackImage}
           alt={`${title || "Prompt"} preview`}
           className="w-full h-56 object-cover"
-          onError={(e) => {
-            e.currentTarget.onerror = null;
-            e.currentTarget.src = "https://placehold.co/600x400/24223A/3e3b4a?text=Image+Not+Found";
-          }}
         />
         <span
           className={`absolute top-4 left-4 inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${visibility === "public" ? "bg-blue-600/90 text-white" : "bg-[#24223A]/90 text-gray-300"

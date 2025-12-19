@@ -16,7 +16,7 @@ export default function PromptGrid({ items = [], onEdit, onDelete, currentUserId
             visibility={p.visibility}
             promptSnippet={p.promptContent?.slice(0, 100)}
             imageUrl={p.media?.[0] || null}
-            authorName={p.owner?.name || p.owner?.username}
+            authorName={p.owner?.username || p.owner?.name}
             likes={p.likesCount}
             showLikeCount={false}
             onUpdate={onEdit ? () => onEdit(p) : undefined}

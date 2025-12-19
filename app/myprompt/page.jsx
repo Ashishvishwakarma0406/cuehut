@@ -304,7 +304,7 @@ export default function MyPromptsPage() {
                   visibility={p.visibility}
                   promptSnippet={p.promptContent?.slice(0, 100) || ""}
                   imageUrl={p.media?.[0] || null}
-                  authorName={p.owner?.name || p.owner?.username}
+                  authorName={p.owner?.username || p.owner?.name}
                   likes={p.likesCount}
                   showLikeCount={isOwn}
                   onDetails={() => openDetailsFor(p)}
