@@ -20,7 +20,11 @@ export async function GET(req) {
     );
 
     const sort = (searchParams.get("sort") || "recent").toLowerCase();
-    const limit = Math.min(parseInt(searchParams.get("limit") || "20", 10), 50);
+    // ✅ ENFORCE HARD MAXIMUM LIMIT
+    const limit = Math.min(
+      Math.max(parseInt(searchParams.get("limit") || "20", 10), 1),
+      50 // Hard maximum
+    );
     const cursor = Math.max(parseInt(searchParams.get("cursor") || "0", 10), 0);
     const sample = searchParams.get("sample");
 

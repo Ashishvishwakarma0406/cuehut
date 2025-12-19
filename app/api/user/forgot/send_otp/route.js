@@ -2,18 +2,41 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { sendEmailOtp } from "@/lib/sendotp";
+import { sanitizeString } from "@/lib/validation";
+import { getClientIdentifier, rateLimitMiddleware } from "@/lib/rateLimit";
 
 export async function POST(req) {
   try {
-    const { identifier } = await req.json();
+    // ✅ RATE LIMITING
+    const clientId = getClientIdentifier(req);
+    const limit = rateLimitMiddleware(`forgot_send_otp:${clientId}`, 5, 15 * 60 * 1000); // 5 requests per 15 minutes
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(Math.ceil((limit.resetAt - Date.now()) / 1000)) } }
+      );
+    }
+
+    const body = await req.json().catch(() => null);
+    if (!body) {
+      return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    }
+
+    const { identifier } = body;
 
     if (!identifier) {
       return NextResponse.json({ error: "Enter username or email" }, { status: 400 });
     }
 
+    // ✅ SANITIZE INPUT
+    const sanitizedIdentifier = sanitizeString(identifier, 254);
+    if (!sanitizedIdentifier) {
+      return NextResponse.json({ error: "Invalid identifier" }, { status: 400 });
+    }
+
     const user = await prisma.user.findFirst({
       where: {
-        OR: [{ email: identifier }, { username: identifier }],
+        OR: [{ email: sanitizedIdentifier }, { username: sanitizedIdentifier }],
       },
     });
 

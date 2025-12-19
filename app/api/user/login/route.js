@@ -3,9 +3,9 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import prisma from "@/lib/prisma";
-
-const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_SECRET_KEY;
-const DATABASE_URL = process.env.DATABASE_URL;
+import JWT_SECRET from "@/lib/jwt-config";
+import { sanitizeString } from "@/lib/validation";
+import { getClientIdentifier, rateLimitMiddleware } from "@/lib/rateLimit";
 
 function jsonError(message, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -13,24 +13,29 @@ function jsonError(message, status = 400) {
 
 export async function POST(req) {
   try {
-    // Early config guards so we return a clear message instead of a generic 500
-    if (!DATABASE_URL) {
-      console.error("Missing DATABASE_URL env var");
-      return jsonError("Server configuration missing: DATABASE_URL", 500);
-    }
-    if (!JWT_SECRET) {
-      console.error("Missing JWT_SECRET env var");
-      return jsonError("Server configuration missing: JWT_SECRET", 500);
+    // ✅ RATE LIMITING
+    const clientId = getClientIdentifier(req);
+    const limit = rateLimitMiddleware(`login:${clientId}`, 5, 15 * 60 * 1000); // 5 requests per 15 minutes
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(Math.ceil((limit.resetAt - Date.now()) / 1000)) } }
+      );
     }
 
     const body = await req.json().catch(() => null);
     if (!body) return jsonError("Invalid request payload", 400);
 
-    const inputRaw = String(body.email || body.username || body.usernameEmail || "").trim();
+    const inputRaw = sanitizeString(String(body.email || body.username || body.usernameEmail || ""), 254);
     const password = String(body.password || "");
 
     if (!inputRaw || !password) {
       return jsonError("Email/username and password required", 400);
+    }
+
+    // ✅ VALIDATE PASSWORD LENGTH
+    if (password.length < 1 || password.length > 128) {
+      return jsonError("Invalid password", 400);
     }
 
     const isEmail = inputRaw.includes("@");

@@ -3,14 +3,10 @@ import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
 import prisma from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import JWT_SECRET from "@/lib/jwt-config";
 
 export async function GET() {
   try {
-    const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_SECRET_KEY;
-    if (!JWT_SECRET) {
-      console.error("Missing JWT_SECRET");
-      return NextResponse.json({ user: null }, { status: 500 });
-    }
 
     const cookieStore = await cookies();
     const token = cookieStore.get("token")?.value;

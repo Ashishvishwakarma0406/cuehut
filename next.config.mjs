@@ -1,88 +1,135 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Output standalone for optimized Docker deployment
-  output: 'standalone',
-  
-  // Enable React strict mode for better development
+  // Optimized output (Docker / Vercel compatible)
+  output: "standalone",
+
+  // Enable strict mode for safer React patterns
   reactStrictMode: true,
-  
-  // Experimental features
-  experimental: {
-    serverComponentsExternalPackages: ['@prisma/client'],
-  },
-  
-  // Image optimization configuration
+
+  /**
+   * ✅ FIXED: Next.js 15+
+   * `experimental.serverComponentsExternalPackages`
+   * ➜ moved to `serverExternalPackages`
+   */
+  serverExternalPackages: ["@prisma/client"],
+
+  /**
+   * Image optimization
+   */
   images: {
     domains: [
-      'res.cloudinary.com',
-      'avatars.githubusercontent.com',
-      'lh3.googleusercontent.com'
+      "res.cloudinary.com",
+      "avatars.githubusercontent.com",
+      "lh3.googleusercontent.com",
     ],
-    formats: ['image/webp', 'image/avif'],
+    formats: ["image/webp", "image/avif"],
   },
-  
-  // Environment variables configuration
+
+  /**
+   * ⚠️ SECURITY
+   * Only NEXT_PUBLIC_* variables are exposed to the client.
+   * NEVER expose server secrets here.
+   */
   env: {
-    // Server-side only environment variables
-    DATABASE_URL: process.env.DATABASE_URL,
-    JWT_SECRET: process.env.JWT_SECRET,
-    MAIL_USER: process.env.MAIL_USER,
-    MAIL_PASS: process.env.MAIL_PASS,
-    CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
-    CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY,
-    CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET,
-    
-    // Client-side environment variables
-    NEXT_PUBLIC_SITE_NAME: process.env.NEXT_PUBLIC_SITE_NAME || 'Promteplat',
-    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
+    NEXT_PUBLIC_SITE_NAME:
+      process.env.NEXT_PUBLIC_SITE_NAME || "Promteplat",
+    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME:
+      process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
   },
-  
-  // ESLint configuration - set to true since you have "lint": "eslint"
+
+  /**
+   * ESLint
+   * Build should not fail due to lint (handled separately)
+   */
   eslint: {
-    ignoreDuringBuilds: true, // Set to true since build might fail due to linting
+    ignoreDuringBuilds: true,
   },
-  
-  // TypeScript configuration (if using TypeScript)
+
+  /**
+   * TypeScript
+   * Fail build on TS errors (correct for production)
+   */
   typescript: {
     ignoreBuildErrors: false,
   },
-  
-  // Compiler options
+
+  /**
+   * Remove unsafe console logs in production
+   */
   compiler: {
-    removeConsole: process.env.NODE_ENV === 'production',
+    removeConsole:
+      process.env.NODE_ENV === "production"
+        ? { exclude: ["error", "warn"] }
+        : false,
   },
-  
-  // Headers for security and optimization
+
+  /**
+   * Security headers
+   */
   async headers() {
+    const isProduction = process.env.NODE_ENV === "production";
+    const allowedOrigin = isProduction
+      ? process.env.NEXT_PUBLIC_SITE_URL || "https://yourdomain.com"
+      : "*";
+
     return [
       {
-        source: '/(.*)',
+        source: "/(.*)",
         headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+
+          /**
+           * NOTE:
+           * `X-XSS-Protection` is deprecated in modern browsers.
+           * CSP is the real protection.
+           */
           {
-            key: 'X-Content-Type-Options',
-            value: 'nosniff'
+            key: "Content-Security-Policy",
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              "style-src 'self' 'unsafe-inline'",
+              "img-src 'self' data: https://res.cloudinary.com https://lh3.googleusercontent.com https://avatars.githubusercontent.com",
+              "font-src 'self' data:",
+              "connect-src 'self' https://oauth2.googleapis.com https://www.googleapis.com",
+              "frame-ancestors 'none'",
+              "base-uri 'self'",
+              "form-action 'self'",
+            ].join("; "),
+          },
+
+          // CORS (safe defaults)
+          {
+            key: "Access-Control-Allow-Origin",
+            value: allowedOrigin,
           },
           {
-            key: 'X-Frame-Options',
-            value: 'DENY'
+            key: "Access-Control-Allow-Methods",
+            value: "GET, POST, PUT, PATCH, DELETE, OPTIONS",
           },
           {
-            key: 'X-XSS-Protection',
-            value: '1; mode=block'
+            key: "Access-Control-Allow-Headers",
+            value: "Content-Type, Authorization",
           },
           {
-            key: 'Referrer-Policy',
-            value: 'strict-origin-when-cross-origin'
-          }
+            key: "Access-Control-Allow-Credentials",
+            value: "true",
+          },
         ],
       },
+
+      /**
+       * Prevent API response caching
+       */
       {
-        source: '/api/(.*)',
+        source: "/api/(.*)",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'no-store, max-age=0'
-          }
+            key: "Cache-Control",
+            value: "no-store, max-age=0",
+          },
         ],
       },
     ];

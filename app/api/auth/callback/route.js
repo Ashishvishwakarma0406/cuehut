@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import JWT_SECRET from "@/lib/jwt-config";
 
 /** sanitize username portion (only allowed chars, lowercase, max len) */
 function sanitizeUsernamePart(part) {
@@ -113,12 +114,7 @@ export async function GET(req) {
     }
 
     // Issue JWT
-    const JWT_SECRET = process.env.JWT_SECRET;
-    if (!JWT_SECRET) {
-      console.error("JWT_SECRET is not set");
-      return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
-    }
-
+    // JWT_SECRET is validated on import via jwt-config.js
     const token = jwt.sign({ id: user.id, email: user.email }, JWT_SECRET, { expiresIn: "7d" });
 
     // Set cookie and redirect to home (or /dashboard)

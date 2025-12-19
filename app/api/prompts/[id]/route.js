@@ -37,6 +37,14 @@ function getPublicIdFromUrl(url) {
 
 export async function GET(req, { params }) {
   try {
+    // ✅ VALIDATE UUID
+    const { isValidUUID } = await import("@/lib/validation");
+    if (!isValidUUID(params.id)) {
+      return NextResponse.json({ error: "Invalid ID format" }, { status: 400 });
+    }
+
+    const userId = await getUserIdFromRequest(req); // May be null
+
     const prompt = await prisma.prompt.findUnique({
       where: { id: params.id },
       include: {
@@ -47,6 +55,13 @@ export async function GET(req, { params }) {
     if (!prompt || prompt.isDeleted)
       return NextResponse.json({ error: "Prompt Not Found" }, { status: 404 });
 
+    // ✅ CHECK VISIBILITY - Private prompts only accessible by owner
+    if (prompt.visibility === "private") {
+      if (!userId || prompt.ownerId !== userId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
+
     return NextResponse.json(prompt, { status: 200 });
   } catch (err) {
     console.error(`GET prompt ${params.id} error:`, err);
@@ -56,6 +71,12 @@ export async function GET(req, { params }) {
 
 export async function PATCH(req, { params }) {
   try {
+    // ✅ VALIDATE UUID
+    const { isValidUUID, sanitizeString } = await import("@/lib/validation");
+    if (!isValidUUID(params.id)) {
+      return NextResponse.json({ error: "Invalid ID format" }, { status: 400 });
+    }
+
     const userId = await getUserIdFromRequest(req);
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -86,13 +107,54 @@ export async function PATCH(req, { params }) {
       );
     }
 
-    const updateData = {
-      ...(body.title !== undefined && { title: body.title }),
-      ...(body.category !== undefined && { category: body.category }),
-      ...(body.visibility !== undefined && { visibility: body.visibility }),
-      ...(body.prompt !== undefined && { promptContent: body.prompt }),
-      ...(body.media !== undefined && { media: body.media }),
-    };
+    // ✅ VALIDATE AND SANITIZE ALL INPUTS
+    const updateData = {};
+
+    if (body.title !== undefined) {
+      const sanitized = sanitizeString(body.title, 200);
+      if (!sanitized || sanitized.length < 1) {
+        return NextResponse.json({ error: "Invalid title" }, { status: 400 });
+      }
+      updateData.title = sanitized.trim();
+    }
+
+    if (body.category !== undefined) {
+      const sanitized = sanitizeString(body.category, 50);
+      if (!sanitized) {
+        return NextResponse.json({ error: "Invalid category" }, { status: 400 });
+      }
+      updateData.category = sanitized.trim();
+    }
+
+    if (body.visibility !== undefined) {
+      if (body.visibility !== "public" && body.visibility !== "private") {
+        return NextResponse.json({ error: "Invalid visibility" }, { status: 400 });
+      }
+      updateData.visibility = body.visibility;
+    }
+
+    if (body.prompt !== undefined) {
+      const sanitized = sanitizeString(body.prompt, 10000);
+      if (!sanitized || sanitized.length < 1) {
+        return NextResponse.json({ error: "Invalid prompt content" }, { status: 400 });
+      }
+      updateData.promptContent = sanitized.trim();
+    }
+
+    if (body.media !== undefined) {
+      if (!Array.isArray(body.media)) {
+        return NextResponse.json({ error: "Media must be an array" }, { status: 400 });
+      }
+      // ✅ Validate URLs are from Cloudinary
+      const cloudinaryDomain = "res.cloudinary.com";
+      const isValid = body.media.every(url => 
+        typeof url === "string" && url.includes(cloudinaryDomain)
+      );
+      if (!isValid) {
+        return NextResponse.json({ error: "Invalid media URLs" }, { status: 400 });
+      }
+      updateData.media = body.media;
+    }
 
     const updated = await prisma.prompt.update({
       where: { id: params.id },
@@ -111,6 +173,12 @@ export async function PATCH(req, { params }) {
 
 export async function DELETE(req, { params }) {
   try {
+    // ✅ VALIDATE UUID
+    const { isValidUUID } = await import("@/lib/validation");
+    if (!isValidUUID(params.id)) {
+      return NextResponse.json({ error: "Invalid ID format" }, { status: 400 });
+    }
+
     const userId = await getUserIdFromRequest(req);
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

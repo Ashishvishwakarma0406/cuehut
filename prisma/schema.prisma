@@ -20,6 +20,8 @@ model User {
   prompts           Prompt[]
   likes             Like[]
 
+  @@index([email])
+  @@index([username])
   @@map("users")
 }
 
@@ -29,6 +31,8 @@ model OTP {
   code      String
   createdAt DateTime @default(now())
 
+  @@index([email])
+  @@index([createdAt])
   @@map("otps")
 }
 
@@ -49,6 +53,11 @@ model Prompt {
 
   likedBy Like[]
 
+  @@index([visibility, isDeleted])
+  @@index([ownerId, visibility])
+  @@index([category])
+  @@index([createdAt])
+  @@index([ownerId])
   @@map("prompts")
 }
 
@@ -62,5 +71,8 @@ model Like {
   prompt Prompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
 
   @@unique([userId, promptId], name: "user_prompt_unique")
+  @@index([userId])
+  @@index([promptId])
+  @@index([createdAt])
   @@map("likes")
 }

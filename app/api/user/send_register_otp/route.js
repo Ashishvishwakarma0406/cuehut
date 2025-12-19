@@ -2,9 +2,21 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { sendEmailOtp } from "@/lib/sendotp";
+import { isValidEmail, isValidUsername, isValidPassword, sanitizeString } from "@/lib/validation";
+import { getClientIdentifier, rateLimitMiddleware } from "@/lib/rateLimit";
 
 export async function POST(req) {
   try {
+    // ✅ RATE LIMITING
+    const clientId = getClientIdentifier(req);
+    const limit = rateLimitMiddleware(`send_otp:${clientId}`, 5, 15 * 60 * 1000); // 5 requests per 15 minutes
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(Math.ceil((limit.resetAt - Date.now()) / 1000)) } }
+      );
+    }
+
     const body = await req.json().catch(() => null);
     if (!body) {
       return NextResponse.json({ error: "Invalid request" }, { status: 400 });
@@ -17,6 +29,30 @@ export async function POST(req) {
         { error: "All fields are required" },
         { status: 400 }
       );
+    }
+
+    // ✅ VALIDATE INPUTS
+    if (!isValidEmail(email)) {
+      return NextResponse.json({ error: "Invalid email format" }, { status: 400 });
+    }
+
+    if (!isValidUsername(username)) {
+      return NextResponse.json(
+        { error: "Username must be 3-30 characters, alphanumeric with _ or -" },
+        { status: 400 }
+      );
+    }
+
+    if (!isValidPassword(password)) {
+      return NextResponse.json(
+        { error: "Password must be at least 8 characters with letters and numbers" },
+        { status: 400 }
+      );
+    }
+
+    const sanitizedName = sanitizeString(name, 100);
+    if (!sanitizedName || sanitizedName.length < 1) {
+      return NextResponse.json({ error: "Name must be 1-100 characters" }, { status: 400 });
     }
 
     // Check for username and email separately

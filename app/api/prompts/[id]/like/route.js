@@ -2,6 +2,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getUserIdFromRequest } from "@/lib/apiHelpers";
+import { isValidUUID } from "@/lib/validation";
+import { getClientIdentifier, rateLimitMiddleware } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -23,8 +25,23 @@ function extractPromptIdFromUrl(req) {
 
 export async function POST(req) {
   try {
+    // ✅ RATE LIMITING
+    const clientId = getClientIdentifier(req);
+    const limit = rateLimitMiddleware(`like:${clientId}`, 30, 60 * 1000); // 30 requests per minute
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(Math.ceil((limit.resetAt - Date.now()) / 1000)) } }
+      );
+    }
+
     const promptId = extractPromptIdFromUrl(req);
     if (!promptId) return NextResponse.json({ error: "Invalid prompt id" }, { status: 400 });
+
+    // ✅ VALIDATE UUID
+    if (!isValidUUID(promptId)) {
+      return NextResponse.json({ error: "Invalid prompt id format" }, { status: 400 });
+    }
 
     const userId = await getUserIdFromRequest(req);
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -83,6 +100,11 @@ export async function GET(req) {
   try {
     const promptId = extractPromptIdFromUrl(req);
     if (!promptId) return NextResponse.json({ error: "Invalid prompt id" }, { status: 400 });
+
+    // ✅ VALIDATE UUID
+    if (!isValidUUID(promptId)) {
+      return NextResponse.json({ error: "Invalid prompt id format" }, { status: 400 });
+    }
 
     const userId = await getUserIdFromRequest(req); // may be null
 

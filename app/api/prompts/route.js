@@ -28,10 +28,15 @@ async function uploadFileToCloudinary(file) {
 
 export async function GET() {
   try {
+    // ✅ Only return public prompts (security: don't expose private prompts)
     const prompts = await prisma.prompt.findMany({
-      where: { isDeleted: false },
+      where: { 
+        visibility: "public",
+        isDeleted: false 
+      },
       include: { owner: { select: { id: true, name: true, username: true } } },
       orderBy: { createdAt: "desc" },
+      take: 100, // Limit results to prevent DoS
     });
 
     return NextResponse.json(prompts, { status: 200 });
@@ -71,32 +76,25 @@ export async function POST(request) {
     const mediaUrls = [];
 
     for (const file of files) {
-      // validate type & size using helpers if present, otherwise basic checks
       try {
-        if (typeof isValidFileType === "function") {
-          if (!isValidFileType(file, ["image", "video"])) {
-            console.warn("Skipping invalid file type:", file.name);
-            continue;
-          }
-        } else {
-          if (!file.type?.startsWith("image/") && !file.type?.startsWith("video/")) {
-            console.warn("Skipping non-image/video file:", file.name);
-            continue;
-          }
+        // ✅ VALIDATE FILE NAME (prevent path traversal)
+        const fileName = file.name || "";
+        if (fileName.includes("..") || fileName.includes("/") || fileName.includes("\\")) {
+          console.warn("Skipping suspicious file name:", file.name);
+          continue;
         }
 
-        if (typeof isValidFileSize === "function") {
-          const maxMB = file.type?.startsWith("video/") ? 50 : 10;
-          if (!isValidFileSize(file, maxMB)) {
-            console.warn("Skipping file over size limit:", file.name);
-            continue;
-          }
-        } else {
-          // basic size guard (50MB)
-          if (file.size > 50 * 1024 * 1024) {
-            console.warn("Skipping very large file:", file.name);
-            continue;
-          }
+        // ✅ VALIDATE FILE TYPE
+        if (!isValidFileType(file, ["image", "video"])) {
+          console.warn("Skipping invalid file type:", file.name);
+          continue;
+        }
+
+        // ✅ VALIDATE FILE SIZE
+        const maxMB = file.type?.startsWith("video/") ? 50 : 10;
+        if (!isValidFileSize(file, maxMB)) {
+          console.warn("Skipping file over size limit:", file.name);
+          continue;
         }
 
         const uploaded = await uploadFileToCloudinary(file);

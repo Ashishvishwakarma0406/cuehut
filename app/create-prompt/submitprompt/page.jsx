@@ -3,6 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchAuthStatus, fetchCategories } from '@/lib/cachedApi';
+import { AlertCircle, X, FileWarning } from 'lucide-react';
+
+const MAX_FILE_SIZE_MB = 10;
+const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
 const SubmitPromptForm = () => {
   const router = useRouter();
@@ -13,6 +17,7 @@ const SubmitPromptForm = () => {
     prompt: '',
   });
   const [files, setFiles] = useState([]);
+  const [fileErrors, setFileErrors] = useState([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [categories, setCategories] = useState([]);
@@ -44,7 +49,7 @@ const SubmitPromptForm = () => {
 
   // Load categories with caching
   useEffect(() => {
-    if (!authChecked) return; // Wait for auth check
+    if (!authChecked) return;
     
     (async () => {
       try {
@@ -65,17 +70,78 @@ const SubmitPromptForm = () => {
     setFormData((prev) => ({ ...prev, [id]: value }));
   };
 
+  // Format file size for display
+  const formatFileSize = (bytes) => {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i];
+  };
+
+  // Validate and handle file selection
   const handleFileChange = (e) => {
-    setFiles(Array.from(e.target.files));
+    const selectedFiles = Array.from(e.target.files);
+    const errors = [];
+    const validFiles = [];
+
+    selectedFiles.forEach((file) => {
+      // Check file type
+      if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+        errors.push({
+          fileName: file.name,
+          reason: 'Invalid file type. Only images and videos are allowed.',
+        });
+        return;
+      }
+
+      // Check file size (10MB limit)
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        errors.push({
+          fileName: file.name,
+          reason: `File size (${formatFileSize(file.size)}) exceeds the ${MAX_FILE_SIZE_MB}MB limit.`,
+        });
+        return;
+      }
+
+      validFiles.push(file);
+    });
+
+    setFiles(validFiles);
+    setFileErrors(errors);
+
+    // Clear the input if there were errors so user can try again
+    if (errors.length > 0) {
+      e.target.value = '';
+    }
+  };
+
+  // Remove a specific file from the list
+  const removeFile = (index) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  // Clear a specific error
+  const clearError = (index) => {
+    setFileErrors((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    // Block submission if there are file errors
+    if (fileErrors.length > 0) {
+      setMessage('Please resolve file errors before submitting.');
+      return;
+    }
+
     setLoading(true);
     setMessage('');
 
     const data = new FormData();
     Object.entries(formData).forEach(([key, value]) => data.append(key, value));
+    
+    // Add files to FormData
     files.forEach((file) => data.append('files', file));
 
     try {
@@ -84,10 +150,16 @@ const SubmitPromptForm = () => {
         body: data,
       });
       const responseData = await res.json();
+      
       if (res.ok) {
-        setMessage('Prompt and image submitted successfully!');
+        setMessage('Prompt and media submitted successfully!');
         setFormData({ title: '', category: '', visibility: 'private', prompt: '' });
         setFiles([]);
+        setFileErrors([]);
+        
+        // Reset file input
+        const fileInput = document.getElementById('file-upload');
+        if (fileInput) fileInput.value = '';
       } else {
         const errorMessage = responseData.error || `Submission failed with status ${res.status}`;
         setMessage(`Submission failed: ${errorMessage}`);
@@ -139,7 +211,7 @@ const SubmitPromptForm = () => {
                 type="text"
                 id="title"
                 placeholder="Give your prompt a clear, descriptive title"
-                className="w-full p-3 rounded-lg bg-[#24223A] border border-[#3e3b4a] focus:outline-none focus:border-[#8B5CF6] placeholder-gray-500"
+                className="w-full p-3 rounded-lg bg-[#24223A] border border-[#3e3b4a] focus:outline-none focus:border-[#8B5CF6] placeholder-gray-500 transition-colors"
                 value={formData.title}
                 onChange={handleInputChange}
                 required
@@ -152,7 +224,7 @@ const SubmitPromptForm = () => {
               </label>
               <select
                 id="category"
-                className="w-full p-3 rounded-lg bg-[#24223A] border border-[#3e3b4a] focus:outline-none focus:border-[#8B5CF6] text-gray-400"
+                className="w-full p-3 rounded-lg bg-[#24223A] border border-[#3e3b4a] focus:outline-none focus:border-[#8B5CF6] text-gray-400 transition-colors"
                 value={formData.category}
                 onChange={handleInputChange}
                 required
@@ -172,7 +244,7 @@ const SubmitPromptForm = () => {
             </label>
             <select
               id="visibility"
-              className="w-full p-3 rounded-lg bg-[#24223A] border border-[#3e3b4a] focus:outline-none focus:border-[#8B5CF6] text-gray-400"
+              className="w-full p-3 rounded-lg bg-[#24223A] border border-[#3e3b4a] focus:outline-none focus:border-[#8B5CF6] text-gray-400 transition-colors"
               value={formData.visibility}
               onChange={handleInputChange}
               required
@@ -196,7 +268,7 @@ const SubmitPromptForm = () => {
             id="prompt"
             rows="6"
             placeholder="Enter your prompt text here. Use {{VARIABLE}} for dynamic content"
-            className="w-full p-3 rounded-lg bg-[#24223A] border border-[#3e3b4a] focus:outline-none focus:border-[#8B5CF6] placeholder-gray-500 resize-none"
+            className="w-full p-3 rounded-lg bg-[#24223A] border border-[#3e3b4a] focus:outline-none focus:border-[#8B5CF6] placeholder-gray-500 resize-none transition-colors"
             value={formData.prompt}
             onChange={handleInputChange}
             required
@@ -213,12 +285,29 @@ const SubmitPromptForm = () => {
               <h2 className="text-xl font-bold">Photos and Videos</h2>
             </div>
 
-            <label htmlFor="file-upload" className="flex flex-col items-center justify-center border-2 border-dashed border-[#3e3b4a] rounded-lg p-8 text-center cursor-pointer hover:border-[#8B5CF6] transition-colors duration-200">
+            {/* File Size Warning */}
+            <div className="mb-4 bg-blue-500/10 border border-blue-500/30 rounded-lg p-3 flex items-start gap-2">
+              <AlertCircle className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+              <div className="text-sm text-blue-300">
+                <strong>Maximum file size: {MAX_FILE_SIZE_MB}MB per file and Prompt submission time depends on file size.</strong>
+                <p className="text-xs text-blue-400 mt-1">Supported formats: JPG, PNG, GIF, MP4 (Max 10 files)</p>
+              </div>
+            </div>
+
+            {/* File Upload Area */}
+            <label 
+              htmlFor="file-upload" 
+              className="flex flex-col items-center justify-center border-2 border-dashed border-[#3e3b4a] rounded-lg p-8 text-center cursor-pointer hover:border-[#8B5CF6] transition-colors duration-200"
+            >
               <svg className="w-12 h-12 text-gray-500 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
               </svg>
-              <p className="text-gray-400 mb-1">Drag & drop files or <span className="text-[#8B5CF6] font-semibold">Browse</span></p>
-              <p className="text-xs text-gray-500">Supported formats: JPG, PNG, GIF, MP4 (Max 10MB)</p>
+              <p className="text-gray-400 mb-1">
+                Drag & drop files or <span className="text-[#8B5CF6] font-semibold">Browse</span>
+              </p>
+              <p className="text-xs text-gray-500">
+                Max {MAX_FILE_SIZE_MB}MB per file • JPG, PNG, GIF, MP4
+              </p>
               <input
                 type="file"
                 id="file-upload"
@@ -229,21 +318,93 @@ const SubmitPromptForm = () => {
                 onChange={handleFileChange}
               />
             </label>
+
+            {/* File Error Messages */}
+            {fileErrors.length > 0 && (
+              <div className="mt-4 space-y-2">
+                {fileErrors.map((error, index) => (
+                  <div 
+                    key={index}
+                    className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 flex items-start gap-2"
+                  >
+                    <FileWarning className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-red-300 font-medium break-words">
+                        {error.fileName}
+                      </p>
+                      <p className="text-xs text-red-400 mt-0.5">
+                        {error.reason}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => clearError(index)}
+                      className="text-red-400 hover:text-red-300 transition-colors"
+                      aria-label="Dismiss error"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Selected Files List */}
+            {files.length > 0 && (
+              <div className="mt-4">
+                <h3 className="text-sm font-medium text-gray-300 mb-2">
+                  Selected Files ({files.length})
+                </h3>
+                <div className="space-y-2">
+                  {files.map((file, index) => (
+                    <div 
+                      key={index}
+                      className="bg-[#24223A] border border-[#3e3b4a] rounded-lg p-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm text-white truncate">
+                          {file.name}
+                        </p>
+                        <p className="text-xs text-gray-400 mt-0.5">
+                          {formatFileSize(file.size)} • {file.type.split('/')[0]}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeFile(index)}
+                        className="text-red-400 hover:text-red-300 transition-colors flex-shrink-0"
+                        aria-label={`Remove ${file.name}`}
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="mt-8 flex justify-center">
             <button
               type="submit"
-              className="w-full text-center bg-emerald-500 hover:bg-emerald-600 text-white font-medium py-2 px-10 rounded-md transition-colors duration-200 max-w-sm disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={loading}
+              className="w-full text-center bg-emerald-500 hover:bg-emerald-600 text-white font-medium py-3 px-10 rounded-md transition-colors duration-200 max-w-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={loading || fileErrors.length > 0}
             >
               {loading ? 'Submitting...' : 'Submit Prompt'}
             </button>
           </div>
 
           {message && (
-            <div className="mt-4 text-center">
-              <p className={`text-sm ${message.includes('failed') ? 'text-red-500' : 'text-green-500'}`}>{message}</p>
+            <div className={`mt-4 text-center p-3 rounded-lg ${
+              message.includes('success') 
+                ? 'bg-green-500/10 border border-green-500/30' 
+                : 'bg-red-500/10 border border-red-500/30'
+            }`}>
+              <p className={`text-sm font-medium ${
+                message.includes('success') ? 'text-green-400' : 'text-red-400'
+              }`}>
+                {message}
+              </p>
             </div>
           )}
         </form>

@@ -11,6 +11,8 @@ export async function POST() {
       value: "",
       path: "/",
       httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
       maxAge: 0,
     });
 

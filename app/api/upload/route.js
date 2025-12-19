@@ -1,12 +1,18 @@
 // app/api/upload/route.js
 import cloudinary from "@/lib/cloudinary";
-import dbConnect from "@/lib/dbconnect";
+import { getUserIdFromRequest } from "@/lib/apiHelpers";
+import { isValidFileType, isValidFileSize } from "@/lib/validation";
 
 export const runtime = "nodejs";
 
 export async function POST(req) {
   try {
-    await dbConnect();
+    // ✅ REQUIRE AUTHENTICATION
+    const userId = await getUserIdFromRequest(req);
+    if (!userId) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const form = await req.formData();
     const files = form.getAll("files").filter(Boolean);
     if (!files.length) return Response.json({ error: "No files provided" }, { status: 400 });
@@ -16,21 +22,26 @@ export async function POST(req) {
       return Response.json({ error: "Maximum 10 files allowed" }, { status: 400 });
     }
 
-    const { isValidFileType, isValidFileSize } = await import("@/lib/validation");
-
     const items = [];
     const errors = [];
 
     // Process files sequentially to avoid overwhelming the server
     for (const file of files) {
       try {
-        // Validate file type
+        // ✅ VALIDATE FILE NAME (prevent path traversal)
+        const fileName = file.name || "";
+        if (fileName.includes("..") || fileName.includes("/") || fileName.includes("\\")) {
+          errors.push(`Invalid file name: ${file.name}`);
+          continue;
+        }
+
+        // ✅ Validate file type
         if (!isValidFileType(file, ["image", "video"])) {
           errors.push(`Invalid file type: ${file.name}`);
           continue;
         }
 
-        // Validate file size
+        // ✅ Validate file size
         const maxSizeMB = file.type?.startsWith("video/") ? 50 : 10;
         if (!isValidFileSize(file, maxSizeMB)) {
           errors.push(`File too large: ${file.name}. Maximum ${maxSizeMB}MB.`);
