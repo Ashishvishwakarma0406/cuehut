@@ -316,7 +316,7 @@ const AccountCreationForm = () => {
           // Start Google OAuth login/registration
           try {
             // Redirect to backend OAuth route
-            window.location.href = "/api/auth/";
+            window.location.href = "/api/oauth/google";
           } catch {
             /* silently ignore */
           }

@@ -1,4 +1,4 @@
-// app/api/auth/route.js
+// app/api/oauth/google/route.js
 import { NextResponse } from "next/server";
 
 export async function GET(req) {
@@ -10,7 +10,7 @@ export async function GET(req) {
 
     // Compute redirect URI based on the request origin to avoid mismatch issues
     const origin = new URL(req.url).origin;
-    const redirectUri = `${origin}/api/auth/callback`;
+    const redirectUri = `${origin}/api/oauth/google/callback`;
 
     const scope = [
       "openid",

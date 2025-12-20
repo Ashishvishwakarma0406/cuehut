@@ -1,4 +1,5 @@
-// app/api/auth/callback/route.js
+// 
+
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
@@ -34,7 +35,7 @@ export async function GET(req) {
 
     // compute origin-based redirectUri to avoid mismatch
     const origin = new URL(req.url).origin;
-    const redirectUri = `${origin}/api/auth/callback`;
+    const redirectUri = `${origin}/api/oauth/google/callback`;
 
     if (error) {
       console.error("Google returned error:", error);

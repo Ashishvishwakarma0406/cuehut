@@ -1,4 +1,4 @@
-// components/ui/Herosection.jsx
+// components/ui/HeroSection.jsx
 "use client";
 
 import React from "react";

@@ -227,7 +227,7 @@ const LoginForm = () => {
             type="button"
             onClick={() => {
               try {
-                window.location.href = "/api/auth/";
+                window.location.href = "/api/oauth/google";
               } catch {
                 /* fallback noop */
               }
