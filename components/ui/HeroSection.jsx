@@ -58,15 +58,15 @@ export default function HeroSection() {
 
         {/* Main heading */}
         <h1 id="hero-heading" className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold mb-4 leading-tight">
-          The World's Best
+          Cuehut The Ultimate
           <br />
           <span className="text-[#a083f2]">AI Prompt Database</span>
         </h1>
 
         {/* Description */}
         <p className="text-sm sm:text-base text-gray-400 max-w-2xl mx-auto mb-8 sm:mb-10 px-2">
-          600+ curated prompts, powerful AI tools, and an active community of 10,000+ prompt engineers.
-          Everything you need to master AI in one place.
+          Everything you need to explore, create, and access trending AI prompts in one organized 
+          platform built for reliability, clarity, and long-term use.
         </p>
 
         {/* Stats: responsive grid so numbers don't wrap awkwardly */}

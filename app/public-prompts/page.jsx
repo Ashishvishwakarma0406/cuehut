@@ -6,11 +6,11 @@ import PromptCard from "@/components/PromptCard";
 import PromptDetailModal from "@/components/PromptDetailModel";
 import { Loader2, Search, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { 
-  fetchAuthStatus, 
-  fetchCategories, 
+import {
+  fetchAuthStatus,
+  fetchCategories,
   fetchPrompts,
-  invalidatePromptCaches 
+  invalidatePromptCaches
 } from "@/lib/cachedApi";
 
 export default function PublicPromptsPage() {
@@ -180,7 +180,7 @@ export default function PublicPromptsPage() {
           <div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Public Prompts</h1>
             <p className="text-gray-400 mt-1 max-w-2xl">
-              Browse, search, sort, like, and share prompts from the community.
+              Browse, search, like, and share AI prompts.
             </p>
           </div>
           <button

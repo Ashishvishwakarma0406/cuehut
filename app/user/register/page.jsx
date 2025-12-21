@@ -188,7 +188,7 @@ const AccountCreationForm = () => {
       if (res.ok) {
         setMsg("OTP resent successfully!");
         setResendCooldown(60); // Reset cooldown to 60 seconds
-        
+
         // Clear success message after 3 seconds
         setTimeout(() => setMsg(""), 3000);
       } else {
@@ -235,14 +235,14 @@ const AccountCreationForm = () => {
   };
 
   const renderForm = () => (
-    <form className="space-y-6" onSubmit={handleSendOtp}>
+    <form className="space-y-2" onSubmit={handleSendOtp}>
       <InputField
         id="fullName"
         label="Full Name"
         value={name}
         setValue={setNameCb}
         autoComplete="name"
-        placeholder="Enter your full name"
+        placeholder="Full Name"
       />
 
       <InputField
@@ -252,7 +252,7 @@ const AccountCreationForm = () => {
         setValue={setUsernameCb}
         helperText="Allowed: letters, numbers, underscores, hyphens. 2–32 chars."
         autoComplete="username"
-        placeholder="Choose a unique username"
+        placeholder="Choose a unique"
       />
 
       <InputField
@@ -273,7 +273,7 @@ const AccountCreationForm = () => {
         setValue={setPasswordCb}
         helperText="Minimum 6 characters"
         autoComplete="new-password"
-        placeholder="Create a strong password"
+        placeholder="Strong Password"
       />
 
       <InputField
@@ -283,7 +283,7 @@ const AccountCreationForm = () => {
         value={confirmPassword}
         setValue={setConfirmPasswordCb}
         autoComplete="new-password"
-        placeholder="Re-enter your password"
+        placeholder="Re-enter Password"
       />
 
       <button
@@ -471,8 +471,8 @@ const AccountCreationForm = () => {
         <div className="text-center mb-10 px-2">
           <h1 className="text-3xl sm:text-4xl font-bold text-[#a083f2] mb-2">Join Platform</h1>
           <p className="text-gray-400 text-sm sm:text-base max-w-xl mx-auto">
-            Join our thriving community! Share your prompts, discover new ones, and help build the
-            ultimate AI prompt database.
+            Join a growing platform where you can share prompts, discover new ideas,
+            and contribute to a continuously expanding AI prompt database.
           </p>
         </div>
 

@@ -260,7 +260,7 @@ export default function ForgotPassword() {
               <input
                 type="text"
                 className="w-full bg-[#1a1828] border border-[#3e3b4a] px-4 py-2 rounded-md focus:outline-none focus:ring-2 focus:ring-[#a083f2] transition-all"
-                placeholder="Enter your username or email"
+                placeholder="Enter here"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 required

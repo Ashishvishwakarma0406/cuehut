@@ -1,3 +1,4 @@
+import AboutPage from "@/components/AboutSection";
 import HeroSection from "@/components/ui/HeroSection";
 
 
@@ -6,6 +7,7 @@ export default function HomePage() {
       <>
         <main>
           <HeroSection/>
+          <AboutPage/>
         </main>
       </>
 

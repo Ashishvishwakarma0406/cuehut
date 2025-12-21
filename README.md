@@ -2,7 +2,7 @@
 Cuehut – authenticated prompt management and discovery platform built on Next.js App Router.
 
 ## Overview
-Promteplat allows authenticated users to create, manage, and discover AI prompts with media attachments.  
+Cuehut allows authenticated users to create, manage, and discover AI prompts with media attachments.  
 It targets developers and power users who need a structured, searchable library of prompts with privacy controls, likes, and OTP-backed account flows.  
 The system provides a full-stack implementation: JWT-based auth, OTP email verification, secure media uploads to Cloudinary, and a PostgreSQL-backed prompt store.
 

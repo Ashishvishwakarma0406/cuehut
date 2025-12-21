@@ -50,7 +50,7 @@ const LoginForm = () => {
     if (!checkingAuth) {
       try {
         firstInputRef.current?.focus();
-      } catch {}
+      } catch { }
     }
   }, [checkingAuth]);
 
@@ -128,7 +128,7 @@ const LoginForm = () => {
       <div className="relative z-10 w-full max-w-3xl mx-auto">
         <div className="text-center mb-8 px-2 sm:px-0">
           <h1 className="text-3xl sm:text-4xl font-bold mb-2 text-[#a083f2]">
-            The AI Prompt Directory
+            The Ultimate AI Prompt Database
           </h1>
           <p className="text-gray-400 mx-auto max-w-2xl text-sm sm:text-base">
             We’re glad you’re here! Please log in to continue exploring our

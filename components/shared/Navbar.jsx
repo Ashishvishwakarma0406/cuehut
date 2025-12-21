@@ -90,7 +90,7 @@ export default function Navbar() {
                   onClick={() => navigateWithAuth("/public-prompts")}
                   className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium"
                 >
-                  Prompt DB
+                  Browse
                 </button>
 
                 <button
@@ -98,7 +98,7 @@ export default function Navbar() {
                   onClick={() => navigateWithAuth("/create-prompt")}
                   className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium"
                 >
-                  Add Prompt
+                  Submit
                 </button>
 
                 <ProfileMenu avatar={avatarLetter(user)} user={user} onLogout={handleLogout} navigateWithAuth={navigateWithAuth} />

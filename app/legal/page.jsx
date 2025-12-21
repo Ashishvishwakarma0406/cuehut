@@ -329,7 +329,7 @@ export default function LegalPage() {
                 <div className="grid sm:grid-cols-2 gap-6">
                   <div>
                     <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Email</h4>
-                    <a href="mailto:promtplatform@gmail.com" className="text-white hover:text-indigo-400 transition-colors">promtplatform@gmail.com</a>
+                    <a href="mailto:cuehut.official@gmail.com" className="text-white hover:text-indigo-400 transition-colors">cuehut.official@gmail.com</a>
                   </div>
 
                   <div>
@@ -351,8 +351,8 @@ export default function LegalPage() {
               </div>
             </section>
 
-            <div className="text-center pt-8 border-t border-white/5">
-              <p className="text-xs text-slate-600 max-w-2xl mx-auto leading-relaxed">
+            <div className="text-center pt-8 ">
+              <p className="text-xs text-slate-400 max-w-2xl mx-auto leading-relaxed">
                 This page provides a concise summary for customer clarity.
               </p>
             </div>

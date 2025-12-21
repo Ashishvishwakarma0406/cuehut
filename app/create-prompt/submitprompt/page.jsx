@@ -50,7 +50,7 @@ const SubmitPromptForm = () => {
   // Load categories with caching
   useEffect(() => {
     if (!authChecked) return;
-    
+
     (async () => {
       try {
         setCatLoading(true);
@@ -140,7 +140,7 @@ const SubmitPromptForm = () => {
 
     const data = new FormData();
     Object.entries(formData).forEach(([key, value]) => data.append(key, value));
-    
+
     // Add files to FormData
     files.forEach((file) => data.append('files', file));
 
@@ -150,13 +150,13 @@ const SubmitPromptForm = () => {
         body: data,
       });
       const responseData = await res.json();
-      
+
       if (res.ok) {
         setMessage('Prompt and media submitted successfully!');
         setFormData({ title: '', category: '', visibility: 'private', prompt: '' });
         setFiles([]);
         setFileErrors([]);
-        
+
         // Reset file input
         const fileInput = document.getElementById('file-upload');
         if (fileInput) fileInput.value = '';
@@ -267,7 +267,7 @@ const SubmitPromptForm = () => {
           <textarea
             id="prompt"
             rows="6"
-            placeholder="Enter your prompt text here. Use {{VARIABLE}} for dynamic content"
+            placeholder="Enter your prompt text here."
             className="w-full p-3 rounded-lg bg-[#24223A] border border-[#3e3b4a] focus:outline-none focus:border-[#8B5CF6] placeholder-gray-500 resize-none transition-colors"
             value={formData.prompt}
             onChange={handleInputChange}
@@ -289,14 +289,14 @@ const SubmitPromptForm = () => {
             <div className="mb-4 bg-blue-500/10 border border-blue-500/30 rounded-lg p-3 flex items-start gap-2">
               <AlertCircle className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
               <div className="text-sm text-blue-300">
-                <strong>Maximum file size: {MAX_FILE_SIZE_MB}MB per file and Prompt submission time depends on file size.</strong>
+                <strong>Maximum file size: {MAX_FILE_SIZE_MB}MB per file.</strong>
                 <p className="text-xs text-blue-400 mt-1">Supported formats: JPG, PNG, GIF, MP4 (Max 10 files)</p>
               </div>
             </div>
 
             {/* File Upload Area */}
-            <label 
-              htmlFor="file-upload" 
+            <label
+              htmlFor="file-upload"
               className="flex flex-col items-center justify-center border-2 border-dashed border-[#3e3b4a] rounded-lg p-8 text-center cursor-pointer hover:border-[#8B5CF6] transition-colors duration-200"
             >
               <svg className="w-12 h-12 text-gray-500 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -307,6 +307,9 @@ const SubmitPromptForm = () => {
               </p>
               <p className="text-xs text-gray-500">
                 Max {MAX_FILE_SIZE_MB}MB per file • JPG, PNG, GIF, MP4
+              </p>
+              <p className="text-gray-400 mb-1">
+                <span className="text-[#e7761a] font-semibold">Prompt submission time depends on file size.</span>
               </p>
               <input
                 type="file"
@@ -323,7 +326,7 @@ const SubmitPromptForm = () => {
             {fileErrors.length > 0 && (
               <div className="mt-4 space-y-2">
                 {fileErrors.map((error, index) => (
-                  <div 
+                  <div
                     key={index}
                     className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 flex items-start gap-2"
                   >
@@ -357,7 +360,7 @@ const SubmitPromptForm = () => {
                 </h3>
                 <div className="space-y-2">
                   {files.map((file, index) => (
-                    <div 
+                    <div
                       key={index}
                       className="bg-[#24223A] border border-[#3e3b4a] rounded-lg p-3 flex items-center justify-between gap-3"
                     >
@@ -395,14 +398,12 @@ const SubmitPromptForm = () => {
           </div>
 
           {message && (
-            <div className={`mt-4 text-center p-3 rounded-lg ${
-              message.includes('success') 
-                ? 'bg-green-500/10 border border-green-500/30' 
+            <div className={`mt-4 text-center p-3 rounded-lg ${message.includes('success')
+                ? 'bg-green-500/10 border border-green-500/30'
                 : 'bg-red-500/10 border border-red-500/30'
-            }`}>
-              <p className={`text-sm font-medium ${
-                message.includes('success') ? 'text-green-400' : 'text-red-400'
               }`}>
+              <p className={`text-sm font-medium ${message.includes('success') ? 'text-green-400' : 'text-red-400'
+                }`}>
                 {message}
               </p>
             </div>

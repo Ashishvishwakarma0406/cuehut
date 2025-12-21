@@ -44,12 +44,11 @@ const ShareContent = () => {
     <section className="bg-[#121021] py-16 px-4 sm:px-8">
       <div className="max-w-7xl mx-auto text-center">
         <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-white mb-3 leading-tight">
-          Share Your Content
+          Share Your Prompt
         </h2>
 
         <p className="text-base sm:text-lg text-gray-400 mb-10 max-w-3xl mx-auto">
-          Join our community by contributing your prompts, images, GPTs, or AI tools. Choose your
-          submission type below.
+          Create and share AI prompts publicly or save them privately in your account for future use.
         </p>
 
         {/* Centered card container */}
@@ -57,7 +56,7 @@ const ShareContent = () => {
           <ContentCard
             icon={faFileAlt}
             title="Submit a Prompt"
-            description="Share your best prompts for ChatGPT, Bard, Claude, or other LLMs with our community."
+            description="Share your best prompts for Gemini, ChatGPT, Midjourney, Leonardo, and other large language models."
             buttonText="Submit Prompt"
             buttonLink="/create-prompt/submitprompt"
           />
