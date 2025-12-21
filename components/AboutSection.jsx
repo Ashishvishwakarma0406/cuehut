@@ -59,7 +59,7 @@ export default function AboutPage() {
                                 </span>
                             </div>
 
-                            {/* Content */}
+                            {/* Contents */}
                             <div className="flex flex-col p-5">
                                 <span className="mb-2 w-fit rounded-full bg-[#24223A] px-3 py-1 text-xs font-bold text-[#8B5CF6]">
                                     Social Media
