@@ -1,3 +1,4 @@
+// app/components/PromptGrid.jsx
 import PromptCard from "./PromptCard";
 
 export default function PromptGrid({ items = [], onEdit, onDelete, currentUserId }) {
@@ -10,6 +11,7 @@ export default function PromptGrid({ items = [], onEdit, onDelete, currentUserId
         return (
           <PromptCard
             key={p.id}
+            shortId={p.shortId}
             id={p.id}
             title={p.title}
             category={p.category}

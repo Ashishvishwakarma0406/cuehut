@@ -1,0 +1,243 @@
+// components/EditPromptModal.jsx
+"use client";
+
+import { useEffect, useState } from "react";
+import { X, Loader2, Upload } from "lucide-react";
+
+export default function EditPromptModal({ open, prompt, categories, catLoading, onClose, onSaved }) {
+    const [form, setForm] = useState({
+        title: "",
+        category: "",
+        visibility: "private",
+        prompt: "",
+    });
+
+    const [newFiles, setNewFiles] = useState([]);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+
+    // ----------------------------
+    // Initialize form on open
+    // ----------------------------
+    useEffect(() => {
+        if (!open || !prompt) return;
+
+        setForm({
+            title: prompt.title || "",
+            category: prompt.category || "",
+            visibility: prompt.visibility || "private",
+            prompt: prompt.promptContent || "",
+        });
+
+        setNewFiles([]);
+        setError("");
+    }, [open, prompt]);
+
+    if (!open || !prompt) return null;
+
+    const handleChange = (e) => {
+        const { id, value } = e.target;
+        setForm((p) => ({ ...p, [id]: value }));
+    };
+
+    // ----------------------------
+    // Submit update
+    // ----------------------------
+    const handleSave = async () => {
+        setSaving(true);
+        setError("");
+
+        try {
+            const formData = new FormData();
+
+            formData.append("title", form.title);
+            formData.append("category", form.category);
+            formData.append("visibility", form.visibility);
+            formData.append("prompt", form.prompt);
+
+            // ✅ If user selected new files → replace media
+            if (newFiles.length > 0) {
+                newFiles.forEach((file) => {
+                    formData.append("files", file);
+                });
+                formData.append("replaceMedia", "1");
+            }
+
+            const res = await fetch(`/api/prompts/${prompt.id}`, {
+                method: "PATCH",
+                credentials: "include",
+                body: formData, // NO JSON HEADER
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                throw new Error(data.error || "Update failed");
+            }
+
+            onSaved?.(data);
+            onClose();
+        } catch (err) {
+            setError(err.message || "Something went wrong");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+
+    // ----------------------------
+    // UI
+    // ----------------------------
+    return (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center px-4">
+            <div className="bg-[#121021] w-full max-w-3xl rounded-xl shadow-xl border border-[#2a273b]">
+                {/* Header */}
+                <div className="flex items-center justify-between px-6 py-4 border-b border-[#2a273b]">
+                    <h2 className="text-lg font-semibold text-white">Edit Prompt</h2>
+                    <button
+                        onClick={onClose}
+                        className="p-2 rounded-md hover:bg-[#2a253f]"
+                        aria-label="Close edit modal"
+                    >
+                        <X className="w-5 h-5 text-gray-400" />
+                    </button>
+                </div>
+
+                {/* Body */}
+                <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+                    {error && (
+                        <div className="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm">
+                            {error}
+                        </div>
+                    )}
+
+                    {/* Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {/* Title */}
+                        <div>
+                            <label htmlFor="title" className="block text-sm text-gray-300 mb-1">
+                                Title
+                            </label>
+                            <input
+                                id="title"
+                                value={form.title}
+                                onChange={handleChange}
+                                className="w-full rounded-lg bg-[#24223A] border border-[#3e3b4a] px-3 py-2 text-white focus:ring-2 focus:ring-[#8B5CF6]"
+                            />
+                        </div>
+
+                        {/* Category */}
+                        <div>
+                            <label htmlFor="category" className="block text-sm text-gray-300 mb-1">
+                                Category
+                            </label>
+                            <select
+                                id="category"
+                                value={form.category}
+                                onChange={handleChange}
+                                disabled={catLoading}
+                                className="w-full rounded-lg bg-[#24223A] border border-[#3e3b4a] px-3 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6]"
+                            >
+                                <option value="">
+                                    {catLoading ? "Loading..." : "Select category"}
+                                </option>
+                                {categories.map((c) => (
+                                    <option key={c} value={c}>
+                                        {c}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* Visibility */}
+                        <div>
+                            <label htmlFor="visibility" className="block text-sm text-gray-300 mb-1">
+                                Visibility
+                            </label>
+                            <select
+                                id="visibility"
+                                value={form.visibility}
+                                onChange={handleChange}
+                                className="w-full rounded-lg bg-[#24223A] border border-[#3e3b4a] px-3 py-2 text-gray-300 focus:ring-2 focus:ring-[#8B5CF6]"
+                            >
+                                <option value="private">Private</option>
+                                <option value="public">Public</option>
+                            </select>
+                        </div>
+
+                        {/* Prompt */}
+                        <div className="sm:col-span-2">
+                            <label htmlFor="prompt" className="block text-sm text-gray-300 mb-1">
+                                Prompt Content
+                            </label>
+                            <textarea
+                                id="prompt"
+                                rows={6}
+                                value={form.prompt}
+                                onChange={handleChange}
+                                className="w-full rounded-lg bg-[#24223A] border border-[#3e3b4a] px-3 py-2 text-gray-200 resize-y focus:ring-2 focus:ring-[#8B5CF6]"
+                            />
+                        </div>
+
+                        {/* Media replace */}
+                        <div className="sm:col-span-2">
+                            <label className="block text-sm text-gray-300 mb-1">
+                                Replace Media (optional)
+                            </label>
+
+                            <label
+                                htmlFor="edit-upload"
+                                className="flex flex-col items-center justify-center border-2 border-dashed border-[#3e3b4a]
+                           rounded-lg p-6 cursor-pointer hover:border-[#8B5CF6] transition"
+                            >
+                                <Upload className="w-8 h-8 text-gray-400 mb-2" />
+                                <p className="text-sm text-gray-400">
+                                    Drag & drop or <span className="text-[#8B5CF6]">browse</span>
+                                </p>
+                                <p className="text-xs text-gray-500 mt-1">
+                                    Images / Videos · Max 10MB
+                                </p>
+
+                                <input
+                                    id="edit-upload"
+                                    type="file"
+                                    className="hidden"
+                                    multiple
+                                    accept="image/*,video/*"
+                                    onChange={(e) => setNewFiles(Array.from(e.target.files))}
+                                />
+                            </label>
+
+                            {!!newFiles.length && (
+                                <p className="mt-2 text-xs text-gray-400">
+                                    {newFiles.length} file(s) selected
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Footer */}
+                <div className="flex justify-end gap-3 px-6 py-4 border-t border-[#2a273b]">
+                    <button
+                        onClick={onClose}
+                        disabled={saving}
+                        className="px-4 py-2 rounded-lg bg-[#2a253f] text-gray-300 hover:bg-[#3a3455]"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        onClick={handleSave}
+                        disabled={saving}
+                        className="px-4 py-2 rounded-lg bg-[#8B5CF6] hover:bg-[#7D49E0]
+                       text-white flex items-center gap-2 disabled:opacity-60"
+                    >
+                        {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                        Save Changes
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}

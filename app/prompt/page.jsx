@@ -1,20 +1,20 @@
-// app/public-prompts/page.jsx
+// app/prompt/page.jsx
 "use client";
+import { slugify } from "@/lib/slug";
+
 
 import { useEffect, useMemo, useState } from "react";
 import PromptCard from "@/components/PromptCard";
 import PromptDetailModal from "@/components/PromptDetailModel";
 import { Loader2, Search, RefreshCw } from "lucide-react";
-import { useRouter } from "next/navigation";
+
 import {
-  fetchAuthStatus,
   fetchCategories,
   fetchPrompts,
   invalidatePromptCaches
 } from "@/lib/cachedApi";
 
 export default function PublicPromptsPage() {
-  const router = useRouter();
   const [prompts, setPrompts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
@@ -32,24 +32,7 @@ export default function PublicPromptsPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // PROTECTION: redirect to login if not authenticated (with caching)
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const isAuthenticated = await fetchAuthStatus();
-        if (!cancelled && isAuthenticated === false) {
-          // user not authenticated -> redirect to login
-          router.push("/user/login");
-        }
-      } catch (err) {
-        console.error("Auth check failed:", err);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
+
 
   // Load categories (with caching)
   useEffect(() => {
@@ -386,23 +369,25 @@ export default function PublicPromptsPage() {
               aria-label="Prompts"
               className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-6"
             >
-              {prompts.map((p) => (
-                <PromptCard
-                  key={p.id}
-                  id={p.id}
-                  title={p.title}
-                  category={p.category}
-                  visibility={p.visibility}
-                  promptSnippet={p.promptContent?.substring(0, 100) || ""}
-                  fullPrompt={p.promptContent}
-                  imageUrl={p.media?.[0] || p.imageUrl}
-                  authorName={p.owner?.username || p.owner?.name}
-                  authorImageUrl={p.owner?.imageUrl}
-                  likes={p.likesCount ?? 0}
-                  showLikeCount={false}
-                  onDetails={() => openDetails(p)}
-                />
-              ))}
+              {prompts.map((p) => {
+                const slug = `${slugify(p.title)}-${p.shortId}`;
+
+                return (
+                  <PromptCard
+                    key={p.id}
+                    id={p.id}
+                    href={`/prompt/${slug}`}   // PUBLIC SEO PAGE
+                    title={p.title}
+                    category={p.category}
+                    visibility={p.visibility}
+                    promptSnippet={p.promptContent?.slice(0, 100)}
+                    imageUrl={p.media?.[0]}
+                    authorName={p.owner?.username || p.owner?.name}
+                    likes={p.likesCount ?? 0}
+                  />
+                );
+              })}
+
             </section>
 
             <div className="mt-8 flex justify-center">

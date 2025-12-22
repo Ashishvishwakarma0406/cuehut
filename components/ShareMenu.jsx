@@ -1,16 +1,23 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+
+import { useState } from "react";
 import { Share2, Link as LinkIcon } from "lucide-react";
 
-export default function ShareMenu({ url, title }) {
+export default function ShareMenu({ title }) {
   const [open, setOpen] = useState(false);
+
+  // Always correct base URL
+  const url =
+    typeof window !== "undefined"
+      ? `${window.location.origin}${window.location.pathname}`
+      : "";
 
   const toggleMenu = async () => {
     if (navigator.share) {
       try {
         await navigator.share({ title, url });
         return;
-      } catch (_) {}
+      } catch { }
     }
     setOpen((v) => !v);
   };
@@ -19,7 +26,7 @@ export default function ShareMenu({ url, title }) {
     try {
       await navigator.clipboard.writeText(url);
       alert("Link copied!");
-    } catch {}
+    } catch { }
   };
 
   const platforms = [
@@ -46,8 +53,7 @@ export default function ShareMenu({ url, title }) {
   ];
 
   return (
-    <div className="relative flex justify-center">
-      {/* SHARE BUTTON */}
+    <div className="relative">
       <button
         onClick={toggleMenu}
         className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#3e3b4a] 
@@ -57,20 +63,9 @@ export default function ShareMenu({ url, title }) {
         Share
       </button>
 
-      {/* MENU */}
       {open && (
-        <div
-          className="
-            absolute 
-            bottom-full mb-2 
-            left-1/2 -translate-x-6 
-            w-52 
-            rounded-xl border border-[#3e3b4a] 
-            bg-[#1f1b30] shadow-xl z-40 
-            p-2 animate-fadeIn
-          "
-        >
-          {/* Copy Link */}
+        <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-52
+                        rounded-xl border border-[#3e3b4a] bg-[#1f1b30] shadow-xl z-40 p-2">
           <button
             onClick={copyLink}
             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-200 

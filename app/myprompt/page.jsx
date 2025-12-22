@@ -299,6 +299,7 @@ export default function MyPromptsPage() {
                 <PromptCard
                   key={p.id}
                   id={p.id}
+                  href={`/myprompt/${p.id}`}
                   title={p.title}
                   category={p.category}
                   visibility={p.visibility}

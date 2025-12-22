@@ -1,5 +1,6 @@
 // components/ui/HeroSection.jsx
 "use client";
+import Link from "next/link";
 
 import React from "react";
 import { useRouter } from "next/navigation";
@@ -17,28 +18,6 @@ import { FaBookOpen } from "react-icons/fa";
  */
 export default function HeroSection() {
   const router = useRouter();
-
-  // Called when user clicks the CTA. Keeps UI identical but enforces auth.
-  const onBrowseClick = async (e) => {
-    e.preventDefault();
-
-    try {
-      // Check current session (server route should return 200+user or 401)
-      const res = await fetch("/api/user/me", { cache: "no-store", credentials: "include" });
-
-      if (res.ok) {
-        // user is authenticated -> go to public prompts
-        router.push("/public-prompts");
-      } else {
-        // not authenticated -> send to login
-        router.push("/user/login");
-      }
-    } catch (err) {
-      // on network error, fallback to login so user can sign in
-      console.error("Auth check failed:", err);
-      router.push("/user/login");
-    }
-  };
 
   return (
     <section
@@ -75,15 +54,14 @@ export default function HeroSection() {
         {/* CTA Buttons: stack on small screens, inline on larger */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 px-2">
           {/* Browse Prompts - visually unchanged; protected via onClick handler */}
-          <a
-            href="/public-prompts"
-            onClick={onBrowseClick}
+          <Link
+            href="/prompt"
             aria-label="Browse prompts"
             className="w-full sm:w-auto flex items-center justify-center gap-3 px-6 py-3 text-lg font-semibold bg-[#a083f2] text-white rounded-md transition-transform hover:scale-105 duration-200"
           >
             <FaBookOpen className="mr-1" aria-hidden />
             Browse Prompts
-          </a>
+          </Link>
         </div>
       </div>
 

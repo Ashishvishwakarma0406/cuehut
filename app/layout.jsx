@@ -1,6 +1,10 @@
 import Navbar from '@/components/shared/Navbar'
 import '../styles/globals.css'
 import Footer from '@/components/shared/Footer'
+import LoginModalController from '@/components/LoginModalController'
+import EditPromptModal from '@/components/EditPromptModal'
+import DeletePromptListener from '@/components/DeletePromptListener'
+import EditPromptController from '@/components/EditPromptController'
 
 export default function RootLayout({ children }) {
   return (
@@ -10,9 +14,13 @@ export default function RootLayout({ children }) {
       </head>
       <body>
         <main>
-            <Navbar />
-            {children}
-            <Footer />
+          <Navbar />
+          {children}
+          <LoginModalController />
+          <EditPromptModal />
+          <EditPromptController />
+          <DeletePromptListener />
+          <Footer />
         </main>
       </body>
     </html>

@@ -1,3 +1,4 @@
+// api/upload/route.js
 import cloudinary from "@/lib/cloudinary";
 import { getUserIdFromRequest } from "@/lib/apiHelpers";
 import { isValidFileType, isValidFileSize } from "@/lib/validation";

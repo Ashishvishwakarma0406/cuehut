@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Heart } from "lucide-react";
 
 export default function LikeButton({ promptId, initialCount = 0 }) {
@@ -9,26 +9,40 @@ export default function LikeButton({ promptId, initialCount = 0 }) {
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // ----------------------------------
+  // Initial load: get like count safely
+  // ----------------------------------
   useEffect(() => {
+    if (!promptId) return;
+
     let cancelled = false;
 
     (async () => {
-      if (!promptId) return;
       try {
         const res = await fetch(`/api/prompts/${promptId}/like`, {
           method: "GET",
           credentials: "include",
           cache: "no-store",
         });
-        if (!res.ok) return;
+
+        // Not logged in → still show count
+        if (res.status === 401) {
+          if (!cancelled) setReady(true);
+          return;
+        }
+
+        if (!res.ok) throw new Error("Failed to load likes");
+
         const data = await res.json();
+
         if (!cancelled) {
-          setCount(typeof data.likes === "number" ? data.likes : initialCount);
-          setLiked(!!data.liked);
+          setCount(Number(data.likes ?? initialCount));
+          setLiked(Boolean(data.liked));
           setReady(true);
         }
-      } catch (e) {
-        console.error("LikeButton load error:", e);
+      } catch (err) {
+        console.error("LikeButton init failed:", err);
+        if (!cancelled) setReady(true);
       }
     })();
 
@@ -37,40 +51,47 @@ export default function LikeButton({ promptId, initialCount = 0 }) {
     };
   }, [promptId, initialCount]);
 
-  async function toggleLike() {
-    if (loading || !promptId) return;
+  // ----------------------------------
+  // Click handler (single source of truth)
+  // ----------------------------------
+  const toggleLike = useCallback(async () => {
+    if (loading) return;
+
     setLoading(true);
+
     try {
       const res = await fetch(`/api/prompts/${promptId}/like`, {
         method: "POST",
         credentials: "include",
       });
 
+      // Not logged in → open login popup
       if (res.status === 401) {
-        alert("Please log in to like prompts.");
+        window.dispatchEvent(new CustomEvent("open-login-modal"));
         return;
       }
-      if (!res.ok) {
-        const text = await res.text().catch(() => "");
-        console.error("Like toggle failed:", text);
-        return;
-      }
+
+      if (!res.ok) throw new Error("Like failed");
 
       const data = await res.json();
       setLiked(Boolean(data.liked));
-      setCount(Math.max(0, Number(data.likes ?? 0)));
-    } catch (e) {
-      console.error("Toggle like error:", e);
+      setCount(Number(data.likes ?? 0));
+    } catch (err) {
+      console.error("Like toggle failed:", err);
     } finally {
       setLoading(false);
     }
-  }
+  }, [promptId, loading]);
 
+  // ----------------------------------
+  // Skeleton
+  // ----------------------------------
   if (!ready) {
     return (
       <button
         disabled
-        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#3e3b4a] text-gray-400 opacity-60"
+        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg
+                   border border-[#3e3b4a] text-gray-400 opacity-60"
         aria-hidden
       >
         <Heart className="w-4 h-4" />
@@ -79,15 +100,25 @@ export default function LikeButton({ promptId, initialCount = 0 }) {
     );
   }
 
+  // ----------------------------------
+  // Render
+  // ----------------------------------
   return (
     <button
+      type="button"
       onClick={toggleLike}
       disabled={loading}
       aria-pressed={liked}
       aria-label={liked ? "Unlike prompt" : "Like prompt"}
-      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border transition ${
-        liked ? "border-blue-500 text-blue-300" : "border-[#3e3b4a] text-gray-300"
-      } hover:border-[#8B5CF6] hover:text-white`}
+      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border
+        transition-colors duration-200
+        ${
+          liked
+            ? "border-pink-600 text-pink-600"
+            : "border-[#3e3b4a] text-gray-300"
+        }
+        hover:border-[#8B5CF6] 
+        disabled:opacity-50 disabled:cursor-not-allowed`}
     >
       <Heart className={`w-4 h-4 ${liked ? "fill-current" : ""}`} />
       <span>{count}</span>

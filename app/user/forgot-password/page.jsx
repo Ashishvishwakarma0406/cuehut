@@ -14,7 +14,7 @@ export default function ForgotPassword() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
-  
+
   // Resend OTP state
   const [resendLoading, setResendLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -120,7 +120,7 @@ export default function ForgotPassword() {
 
       setMsg("OTP resent successfully!");
       setResendCooldown(60); // Reset cooldown to 60 seconds
-      
+
       // Clear success message after 3 seconds
       setTimeout(() => setMsg(""), 3000);
     } catch (e) {
@@ -174,8 +174,8 @@ export default function ForgotPassword() {
       return setErr("Passwords do not match.");
     }
 
-    if (password.length < 6) {
-      return setErr("Password must be at least 6 characters long.");
+    if (password.length < 8) {
+      return setErr("Password must be at least 8 characters long.");
     }
 
     setLoading(true);
@@ -183,7 +183,11 @@ export default function ForgotPassword() {
       const res = await fetch("/api/user/forgot/reset_password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          otp,        // ✅ REQUIRED
+          password,
+        }),
       });
 
       const data = await res.json();
@@ -200,6 +204,7 @@ export default function ForgotPassword() {
       setLoading(false);
     }
   };
+
 
   // While checking auth, render a minimal loader to avoid flicker
   if (isCheckingAuth) {
@@ -243,7 +248,7 @@ export default function ForgotPassword() {
             <p className="text-red-400 text-sm">{err}</p>
           </div>
         )}
-        
+
         {msg && (
           <div className="bg-green-500/10 border border-green-500/30 rounded-lg p-3 mb-4">
             <p className="text-green-400 text-sm">{msg}</p>

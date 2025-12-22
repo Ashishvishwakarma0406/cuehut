@@ -1,4 +1,5 @@
 "use client";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -9,6 +10,7 @@ import {
   CheckCircle,
   Lock,
 } from "lucide-react";
+import { fetchAuthStatus } from "@/lib/cachedApi";
 
 export default function EditProfilePage() {
   const [form, setForm] = useState({ name: "", username: "", password: "" });
@@ -17,42 +19,61 @@ export default function EditProfilePage() {
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
   const router = useRouter();
 
+  // -----------------------------
+  // AUTH CHECK (SAME AS /myprompt)
+  // -----------------------------
   useEffect(() => {
-    const fetchUser = async () => {
-      setIsAuthLoading(true);
-      try {
-        const res = await fetch("/api/user/me");
+    let cancelled = false;
 
-        if (res.status === 401) {
-          router.push("/user/login");
+    const verify = async () => {
+      try {
+        // 1. Cached auth check
+        const isAuthenticated = await fetchAuthStatus();
+
+        if (!cancelled && isAuthenticated === false) {
+          router.replace("/user/login");
           return;
         }
 
-        if (res.ok) {
-          const data = await res.json();
-          if (data.user) {
-            setUser(data.user);
-            setForm({
-              name: data.user.name || "",
-              username: data.user.username || "",
-              password: "",
-            });
-          }
-        } else {
-          setError("Failed to load profile data.");
+        // 2. Server-verified user fetch
+        const res = await fetch("/api/user/me", {
+          credentials: "include",
+          cache: "no-store",
+        });
+
+        if (!res.ok) {
+          router.replace("/user/login");
+          return;
+        }
+
+        const data = await res.json();
+
+        if (!cancelled && data?.user) {
+          setUser(data.user);
+          setForm({
+            name: data.user.name || "",
+            username: data.user.username || "",
+            password: "",
+          });
         }
       } catch (err) {
-        console.error(err);
-        setError("An error occurred while fetching your data.");
+        console.error("Profile auth check failed:", err);
+        if (!cancelled) router.replace("/user/login");
       } finally {
-        setIsAuthLoading(false);
+        if (!cancelled) setIsAuthLoading(false);
       }
     };
 
-    fetchUser();
+    verify();
+
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
+
 
   const handleChange = (e) => {
     setForm((p) => ({ ...p, [e.target.name]: e.target.value }));

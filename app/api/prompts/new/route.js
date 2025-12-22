@@ -4,6 +4,9 @@ import prisma from "@/lib/prisma";
 import cloudinary from "@/lib/cloudinary";
 import { getUserIdFromRequest } from "@/lib/apiHelpers";
 import { sanitizeString, isValidFileType, isValidFileSize } from "@/lib/validation";
+import { generateShortId } from "@/lib/slug";
+
+
 
 export const runtime = "nodejs";
 
@@ -41,7 +44,7 @@ export async function POST(req) {
     }
 
     const files = form.getAll("files").filter((f) => f && typeof f.arrayBuffer === "function");
-    
+
     // ✅ VALIDATE FILE COUNT
     if (files.length > 10) {
       return NextResponse.json({ error: "Maximum 10 files allowed" }, { status: 400 });
@@ -77,8 +80,8 @@ export async function POST(req) {
         const resource_type = file.type?.startsWith("video/")
           ? "video"
           : file.type?.startsWith("image/")
-          ? "image"
-          : "auto";
+            ? "image"
+            : "auto";
 
         const uploaded = await new Promise((resolve, reject) => {
           const stream = cloudinary.uploader.upload_stream(
@@ -97,6 +100,7 @@ export async function POST(req) {
     const created = await prisma.prompt.create({
       data: {
         ownerId: userId,
+        shortId: generateShortId(),
         title: title.trim(),
         category: category.trim(),
         visibility,
@@ -105,6 +109,7 @@ export async function POST(req) {
       },
       include: { owner: { select: { id: true, name: true, username: true } } },
     });
+
 
     return NextResponse.json(created, { status: 201 });
   } catch (err) {

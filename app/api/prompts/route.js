@@ -1,8 +1,11 @@
+// api/prompts/route.js
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import cloudinary from "@/lib/cloudinary";
 import { getUserIdFromRequest } from "@/lib/apiHelpers";
 import { sanitizeString, isValidFileType, isValidFileSize } from "@/lib/validation";
+import { generateShortId } from "@/lib/slug";
+
 
 export const runtime = "nodejs";
 
@@ -130,6 +133,7 @@ export async function POST(request) {
     const created = await prisma.prompt.create({
       data: {
         ownerId: userId,
+        shortId: generateShortId(),
         title: title.trim(),
         category: category.trim(),
         visibility,
@@ -140,6 +144,7 @@ export async function POST(request) {
         owner: { select: { id: true, name: true, username: true } },
       },
     });
+
 
     return NextResponse.json(created, { status: 201 });
   } catch (err) {

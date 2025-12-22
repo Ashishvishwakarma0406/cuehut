@@ -25,6 +25,38 @@ model User {
   @@map("users")
 }
 
+
+model Prompt {
+  id            String    @id @default(uuid())
+  shortId       String    @unique
+  ownerId       String
+  owner         User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  title         String
+  category      String
+  visibility    String    @default("private")
+  promptContent String
+  media         Json?
+  likesCount    Int       @default(0)
+
+  isDeleted     Boolean   @default(false)
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  likedBy Like[]
+
+  @@index([shortId])
+  @@index([visibility, isDeleted])
+  @@index([ownerId, visibility])
+  @@index([category])
+  @@index([createdAt])
+  @@index([ownerId])
+  @@map("prompts")
+}
+
+
+
 model OTP {
   id        String   @id @default(uuid())
   email     String   @unique
@@ -36,30 +68,6 @@ model OTP {
   @@map("otps")
 }
 
-model Prompt {
-  id            String    @id @default(uuid())
-  ownerId       String
-  owner         User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  title         String
-  category      String
-  visibility    String    @default("private")
-  promptContent String
-  media         Json?
-  likesCount    Int       @default(0)
-  isDeleted     Boolean   @default(false)
-  deletedAt     DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-
-  likedBy Like[]
-
-  @@index([visibility, isDeleted])
-  @@index([ownerId, visibility])
-  @@index([category])
-  @@index([createdAt])
-  @@index([ownerId])
-  @@map("prompts")
-}
 
 model Like {
   id        String   @id @default(uuid())

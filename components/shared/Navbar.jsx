@@ -87,7 +87,7 @@ export default function Navbar() {
               <>
                 <button
                   type="button"
-                  onClick={() => navigateWithAuth("/public-prompts")}
+                  onClick={() => router.push("/prompt")}
                   className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium"
                 >
                   Browse
@@ -95,7 +95,7 @@ export default function Navbar() {
 
                 <button
                   type="button"
-                  onClick={() => navigateWithAuth("/create-prompt")}
+                  onClick={() => router.push("/create-prompt")}
                   className="px-3 py-1.5 rounded-md bg-[#8B5CF6] hover:bg-[#7D49E0] text-sm font-medium"
                 >
                   Submit
@@ -124,7 +124,7 @@ export default function Navbar() {
 
             <button
               type="button"
-              onClick={() => navigateWithAuth("/public-prompts")}
+              onClick={() => router.push("/prompt")}
               className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200 flex items-center gap-2"
             >
               Prompt Databases
@@ -143,7 +143,7 @@ export default function Navbar() {
               <>
                 <button
                   type="button"
-                  onClick={() => navigateWithAuth("/create-prompt")}
+                  onClick={() => router.push("/create-prompt")}
                   className="bg-[#8B5CF6] hover:bg-[#7D49E0] text-white font-medium py-2 px-6 rounded-md transition-colors duration-200 flex items-center gap-2"
                 >
                   <span className="text-lg">+</span> Add Prompt
@@ -209,12 +209,12 @@ function ProfileMenu({ avatar, user, onLogout, navigateWithAuth }) {
           <LinkItem href="/myprompt" text="📚 My Prompts" />
 
           <LinkItem
-            href="/public-prompts"
+            href="/prompt"
             text="🔍 Browse Database"
             onClick={(e) => {
               e.preventDefault();
               setOpen(false);
-              if (navigateWithAuth) navigateWithAuth("/public-prompts");
+              navigateWithAuth("/prompt");
             }}
           />
 
