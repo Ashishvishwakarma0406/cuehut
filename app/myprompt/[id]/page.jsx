@@ -23,7 +23,8 @@ export default async function MyPromptDetailPage({ params }) {
     },
   });
 
-  if (!prompt || prompt.isDeleted) notFound();
+  if (!prompt) notFound();
+
 
   // Visibility enforcement
   if (prompt.visibility === "private" && prompt.ownerId !== userId) {

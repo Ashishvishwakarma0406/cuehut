@@ -1,3 +1,4 @@
+// components/DeletePromptListener.jsx
 "use client";
 
 import { useEffect, useState } from "react";
@@ -29,27 +30,26 @@ export default function DeletePromptModal() {
   };
 
   const handleDelete = async () => {
-    setLoading(true);
-    setError("");
+  setLoading(true);
+  setError("");
 
-    try {
-      const res = await fetch(`/api/prompts/${promptId}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
+  try {
+    const res = await fetch(`/api/prompts/${promptId}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
 
-      if (!res.ok) {
-        const r = await res.json();
-        throw new Error(r.error || "Delete failed");
-      }
-
-      // hard refresh to sync UI
-      window.location.reload();
-    } catch (err) {
-      setError(err.message);
-      setLoading(false);
+    if (!res.ok) {
+      const r = await res.json();
+      throw new Error(r.error || "Delete failed");
     }
-  };
+
+  } catch (err) {
+    setError(err.message);
+    setLoading(false);
+  }
+};
+
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center px-4">

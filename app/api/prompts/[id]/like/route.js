@@ -51,9 +51,16 @@ export async function POST(req) {
       where: { id: promptId },
       select: { id: true, visibility: true, likesCount: true },
     });
-    if (!prompt || prompt.visibility !== "public" || prompt.isDeleted) {
-      return NextResponse.json({ error: "Prompt not found" }, { status: 404 });
+
+    // 🔥 HARD DELETE SAFE BEHAVIOR
+    if (!prompt || prompt.visibility !== "public") {
+      return NextResponse.json(
+        { likes: 0, liked: false },
+        { status: 200 }
+      );
     }
+
+
 
     // Try create like; if unique violation -> remove like (toggle)
     try {

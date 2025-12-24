@@ -13,48 +13,56 @@ export default function LikeButton({ promptId, initialCount = 0 }) {
   // Initial load: get like count safely
   // ----------------------------------
   useEffect(() => {
-    if (!promptId) return;
+  if (!promptId) return;
 
-    let cancelled = false;
+  let cancelled = false;
 
-    (async () => {
-      try {
-        const res = await fetch(`/api/prompts/${promptId}/like`, {
-          method: "GET",
-          credentials: "include",
-          cache: "no-store",
-        });
+  (async () => {
+    try {
+      const res = await fetch(`/api/prompts/${promptId}/like`, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
 
-        // Not logged in → still show count
-        if (res.status === 401) {
-          if (!cancelled) setReady(true);
-          return;
-        }
-
-        if (!res.ok) throw new Error("Failed to load likes");
-
-        const data = await res.json();
-
-        if (!cancelled) {
-          setCount(Number(data.likes ?? initialCount));
-          setLiked(Boolean(data.liked));
-          setReady(true);
-        }
-      } catch (err) {
-        console.error("LikeButton init failed:", err);
+      // Not logged in → still show count
+      if (res.status === 401) {
         if (!cancelled) setReady(true);
+        return;
       }
-    })();
 
-    return () => {
-      cancelled = true;
-    };
-  }, [promptId, initialCount]);
+      // Prompt not found (hard-deleted)
+      if (res.status === 404) {
+        if (!cancelled) setReady(true);
+        return;
+      }
+
+      if (!res.ok) throw new Error("Failed to load likes");
+
+      const data = await res.json();
+
+      if (!cancelled) {
+        setCount(Number(data.likes ?? initialCount));
+        setLiked(Boolean(data.liked));
+        setReady(true);
+      }
+    } catch (err) {
+      console.error("LikeButton init failed:", err);
+      if (!cancelled) setReady(true);
+    }
+  })();
+
+  return () => {
+    cancelled = true;
+  };
+}, [promptId, initialCount]);
+
 
   // ----------------------------------
   // Click handler (single source of truth)
   // ----------------------------------
   const toggleLike = useCallback(async () => {
+    if (!promptId) return;
     if (loading) return;
 
     setLoading(true);
@@ -112,10 +120,9 @@ export default function LikeButton({ promptId, initialCount = 0 }) {
       aria-label={liked ? "Unlike prompt" : "Like prompt"}
       className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border
         transition-colors duration-200
-        ${
-          liked
-            ? "border-pink-600 text-pink-600"
-            : "border-[#3e3b4a] text-gray-300"
+        ${liked
+          ? "border-pink-600 text-pink-600"
+          : "border-[#3e3b4a] text-gray-300"
         }
         hover:border-[#8B5CF6] 
         disabled:opacity-50 disabled:cursor-not-allowed`}
