@@ -28,7 +28,7 @@ export default function PromptActions({ prompt, isOwner }) {
       }
 
       // Redirect after successful delete
-      router.push("/myprompts");
+      router.push("/myprompt");
       router.refresh();
     } catch (err) {
       alert(err.message || "Failed to delete prompt");

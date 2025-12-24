@@ -5,7 +5,8 @@ import PromptActions from "@/components/PromptActions";
 import ProtectedPromptContent from "@/components/ProtectedPromptContent";
 
 export default async function MyPromptDetailPage({ params }) {
-  const { id } = params;
+  const { id } = await params;
+
 
   // Auth check
   const { getUserIdFromRequest } = await import("@/lib/apiHelpers");

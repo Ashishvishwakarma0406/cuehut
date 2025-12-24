@@ -88,7 +88,7 @@ export async function GET(req, { params }) {
       }
     });
 
-    if (!prompt || prompt.isDeleted)
+    if (!prompt)
       return NextResponse.json({ error: "Prompt Not Found" }, { status: 404 });
 
     if (prompt.visibility === "private") {
@@ -110,7 +110,7 @@ export async function PATCH(req, { params }) {
     const resolvedParams = await params;
     id = resolvedParams.id;
     const { isValidUUID, sanitizeString, isValidFileType, isValidFileSize } = await import("@/lib/validation");
-    
+
     if (!isValidUUID(id)) {
       return NextResponse.json({ error: "Invalid ID format" }, { status: 400 });
     }
@@ -272,9 +272,9 @@ export async function PATCH(req, { params }) {
         if (!Array.isArray(body.media)) {
           return NextResponse.json({ error: "Media must be an array" }, { status: 400 });
         }
-        
+
         const cloudinaryDomain = "res.cloudinary.com";
-        const isValid = body.media.every(url => 
+        const isValid = body.media.every(url =>
           typeof url === "string" && url.includes(cloudinaryDomain)
         );
         if (!isValid) {
@@ -319,7 +319,9 @@ export async function PATCH(req, { params }) {
 export async function DELETE(req, { params }) {
   let id;
   try {
-    id = params.id;
+    const resolvedParams = await params;
+    id = resolvedParams.id;
+
 
     const { isValidUUID } = await import("@/lib/validation");
     if (!isValidUUID(id)) {

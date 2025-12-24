@@ -2,14 +2,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, Trash2, X } from "lucide-react";
 
-export default function DeletePromptModal() {
+export default function DeletePromptListener() {
+  const router = useRouter();
+
   const [open, setOpen] = useState(false);
   const [promptId, setPromptId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Listen for global delete event
   useEffect(() => {
     const handler = (e) => {
       setPromptId(e.detail);
@@ -27,28 +31,31 @@ export default function DeletePromptModal() {
     if (loading) return;
     setOpen(false);
     setPromptId(null);
+    setError("");
   };
 
   const handleDelete = async () => {
-  setLoading(true);
-  setError("");
+    setLoading(true);
+    setError("");
 
-  try {
-    const res = await fetch(`/api/prompts/${promptId}`, {
-      method: "DELETE",
-      credentials: "include",
-    });
+    try {
+      const res = await fetch(`/api/prompts/${promptId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
 
-    if (!res.ok) {
-      const r = await res.json();
-      throw new Error(r.error || "Delete failed");
+      if (!res.ok) {
+        const r = await res.json().catch(() => ({}));
+        throw new Error(r.error || "Delete failed");
+      }
+
+
+
+    } catch (err) {
+      setError(err.message || "Failed to delete prompt");
+      setLoading(false);
     }
-
-  } catch (err) {
-    setError(err.message);
-    setLoading(false);
-  }
-};
+  };
 
 
   return (
