@@ -82,8 +82,8 @@ export default function LegalPage() {
                 key={s.id}
                 onClick={() => scrollToSection(s.id)}
                 className={`w-full text-left px-4 py-3 rounded-lg ${activeSection === s.id
-                    ? "bg-indigo-500/10 text-indigo-400"
-                    : "hover:bg-white/5"
+                  ? "bg-indigo-500/10 text-indigo-400"
+                  : "hover:bg-white/5"
                   }`}
               >
                 {s.label}
@@ -112,8 +112,8 @@ export default function LegalPage() {
                     key={s.id}
                     onClick={() => scrollToSection(s.id)}
                     className={`block w-full text-left px-4 py-2 text-sm border-l ${activeSection === s.id
-                        ? "border-indigo-500 text-indigo-400 bg-indigo-500/5"
-                        : "border-transparent text-slate-400 hover:text-white"
+                      ? "border-indigo-500 text-indigo-400 bg-indigo-500/5"
+                      : "border-transparent text-slate-400 hover:text-white"
                       }`}
                   >
                     {s.label}
@@ -135,6 +135,53 @@ export default function LegalPage() {
                 Effective Date: 14/12/2025
               </span>
             </header>
+
+            {/* Cookie Policy */}
+            <section id="cookie-policy" className="scroll-mt-28 space-y-6">
+              <div className="flex items-center gap-3 text-indigo-400 mb-4">
+                <FileText size={22} />
+                <h2 className="text-2xl font-semibold text-white">Cookie Policy</h2>
+              </div>
+
+              <div className="bg-indigo-500/5 border border-indigo-500/10 rounded-2xl p-6 mb-6">
+                <p className="text-indigo-200/80 text-sm">
+                  We use essential cookies to maintain secure user authentication and session management.
+                  These cookies are required for core website functionality, such as:
+                </p>
+
+                <div className="space-y-6">
+                  {[
+                    {
+                      text:
+                        "Logging in users using email/password or Google authentication.",
+                    },
+                    {
+                      text:
+                        "Maintaining authenticated sessions using JSON Web Tokens (JWT).",
+                    },
+                    {
+                      text:
+                        "Protecting user accounts and preventing unauthorized access.",
+                    },
+                  ].map((item, i) => (
+                    <div key={i} className="flex gap-4">
+                      <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2.5 flex-shrink-0" />
+                      <div>
+                        <span className="text-slate-400 text-sm leading-relaxed">{item.text}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-indigo-200/80 m-3 text-sm">
+                  These cookies do not track users across websites and are not used for advertising or analytics purposes.
+                  By using this website, you consent to the use of these essential cookies.
+                </p>
+              </div>
+            </section>
+
+
+
+
             {/* Privacy */}
             <section id="privacy" className="scroll-mt-28 space-y-6">
               <div className="flex items-center gap-3 text-indigo-400 mb-4">

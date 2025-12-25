@@ -93,7 +93,7 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: https://res.cloudinary.com https://lh3.googleusercontent.com https://avatars.githubusercontent.com",
               "font-src 'self' data:",
-              "connect-src 'self' https://oauth2.googleapis.com https://www.googleapis.com",
+              "connect-src 'self' https://oauth2.googleapis.com https://www.googleapis.com https://api.cloudinary.com",
               "frame-ancestors 'none'",
               "base-uri 'self'",
               "form-action 'self'",

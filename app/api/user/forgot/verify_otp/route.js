@@ -2,17 +2,19 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { isValidEmail } from "@/lib/validation";
-import { getClientIdentifier, rateLimitMiddleware } from "@/lib/rateLimit";
+import { getClientIdentifier, rateLimit } from "@/lib/rateLimit";
 
 export async function POST(req) {
   try {
     // ✅ RATE LIMITING
     const clientId = getClientIdentifier(req);
-    const limit = rateLimitMiddleware(`forgot_verify_otp:${clientId}`, 10, 15 * 60 * 1000); // 10 requests per 15 minutes
-    if (!limit.allowed) {
+    const { success, reset } = await rateLimit(`forgot_verify_otp:${clientId}`, 10, 900); // 10 requests per 15 minutes
+
+    if (!success) {
+      const retryAfter = Math.ceil(Math.max(0, reset - Date.now() / 1000));
       return NextResponse.json(
-        { error: "Too many requests. Please try again later." },
-        { status: 429, headers: { "Retry-After": String(Math.ceil((limit.resetAt - Date.now()) / 1000)) } }
+        { error: "Too many verification attempts. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(retryAfter) } }
       );
     }
 

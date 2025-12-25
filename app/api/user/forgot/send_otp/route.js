@@ -1,19 +1,20 @@
-// app/api/user/forgot/send_otp/route.js
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { sendEmailOtp } from "@/lib/sendotp";
 import { sanitizeString } from "@/lib/validation";
-import { getClientIdentifier, rateLimitMiddleware } from "@/lib/rateLimit";
+import { getClientIdentifier, rateLimit } from "@/lib/rateLimit";
 
 export async function POST(req) {
   try {
     // ✅ RATE LIMITING
     const clientId = getClientIdentifier(req);
-    const limit = rateLimitMiddleware(`forgot_send_otp:${clientId}`, 5, 15 * 60 * 1000); // 5 requests per 15 minutes
-    if (!limit.allowed) {
+    const { success, reset } = await rateLimit(`forgot_send_otp:${clientId}`, 5, 900); // 5 requests per 15 minutes
+
+    if (!success) {
+      const retryAfter = Math.ceil(Math.max(0, reset - Date.now() / 1000));
       return NextResponse.json(
-        { error: "Too many requests. Please try again later." },
-        { status: 429, headers: { "Retry-After": String(Math.ceil((limit.resetAt - Date.now()) / 1000)) } }
+        { error: "Too many reset attempts. Please wait 15 minutes and try again." },
+        { status: 429, headers: { "Retry-After": String(retryAfter) } }
       );
     }
 

@@ -40,6 +40,8 @@ export default function PromptActions({ prompt, isOwner }) {
       <LikeButton
         promptId={prompt.id}
         initialCount={prompt.likesCount}
+        visibility={prompt.visibility}
+        isOwner={isOwner}
       />
 
       <CopyButton text={prompt.promptContent} />

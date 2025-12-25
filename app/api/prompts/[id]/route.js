@@ -35,39 +35,7 @@ function getPublicIdFromUrl(url) {
   }
 }
 
-// ✅ CLOUDINARY UPLOAD HELPER (same as in POST route)
-async function uploadFileToCloudinary(file) {
-  const arrayBuffer = await file.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
 
-  const isVideo = file.type?.startsWith("video/");
-
-  const uploadOptions = {
-    folder: "promteplat/prompts",
-    resource_type: isVideo ? "video" : "image",
-    fetch_format: "auto",
-    use_filename: false,
-    unique_filename: true,
-    overwrite: false,
-  };
-
-  if (isVideo) {
-    uploadOptions.quality = "auto:eco";
-    uploadOptions.video_codec = "auto";
-    uploadOptions.bit_rate = "auto";
-  } else {
-    uploadOptions.quality = "auto:good";
-    uploadOptions.flags = "progressive";
-  }
-
-  return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      uploadOptions,
-      (err, res) => (err ? reject(err) : resolve(res))
-    );
-    stream.end(buffer);
-  });
-}
 
 export async function GET(req, { params }) {
   let id;
@@ -78,6 +46,18 @@ export async function GET(req, { params }) {
     if (!isValidUUID(id)) {
       return NextResponse.json({ error: "Invalid ID format" }, { status: 400 });
     }
+
+    // ✅ REDIS CACHE
+    const { default: redis } = await import("@/lib/redis");
+    const CACHE_KEY = `prompt:${id}`;
+
+    // Try cache with explicit logging
+    const cached = await redis.get(CACHE_KEY);
+    if (cached) {
+      console.log(`[Cache HIT] ${CACHE_KEY}`);
+      return NextResponse.json(cached, { status: 200 });
+    }
+    console.log(`[Cache MISS] ${CACHE_KEY}`);
 
     const userId = await getUserIdFromRequest(req);
 
@@ -95,6 +75,10 @@ export async function GET(req, { params }) {
       if (!userId || prompt.ownerId !== userId) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
+    } else {
+      // Cache public prompts (TTL 60s)
+      console.log(`[Cache SET] ${CACHE_KEY} TTL=60s`);
+      await redis.setex(CACHE_KEY, 60, JSON.stringify(prompt));
     }
 
     return NextResponse.json(prompt, { status: 200 });
@@ -118,9 +102,13 @@ export async function PATCH(req, { params }) {
     const userId = await getUserIdFromRequest(req);
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    // ✅ CHECK IF IT'S FORMDATA OR JSON
+    // Only accept JSON (no FormData uploads)
     const contentType = req.headers.get("content-type") || "";
-    const isFormData = contentType.includes("multipart/form-data");
+    if (contentType.includes("multipart/form-data")) {
+      return NextResponse.json({
+        error: "FormData uploads not supported. Use client-side compression and send Cloudinary URLs."
+      }, { status: 400 });
+    }
 
     const prompt = await prisma.prompt.findUnique({ where: { id } });
     if (!prompt) return NextResponse.json({ error: "Prompt Not Found" }, { status: 404 });
@@ -130,175 +118,106 @@ export async function PATCH(req, { params }) {
 
     const updateData = {};
 
-    if (isFormData) {
-      // ✅ HANDLE FORMDATA (with file uploads)
-      const formData = await req.formData();
+    // Handle JSON-only updates
+    const body = await req.json().catch(() => null);
+    if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
 
-      const title = formData.get("title");
-      const category = formData.get("category");
-      const visibility = formData.get("visibility");
-      const promptText = formData.get("prompt");
-      const replaceMedia = formData.get("replaceMedia");
+    if (body.title !== undefined) {
+      const sanitized = sanitizeString(body.title, 200);
+      if (!sanitized || sanitized.length < 1) {
+        return NextResponse.json({ error: "Invalid title" }, { status: 400 });
+      }
+      updateData.title = sanitized.trim();
+    }
 
-      // Validate and sanitize
-      if (title !== null) {
-        const sanitized = sanitizeString(String(title), 200);
-        if (!sanitized || sanitized.length < 1) {
-          return NextResponse.json({ error: "Invalid title" }, { status: 400 });
-        }
-        updateData.title = sanitized.trim();
+    if (body.category !== undefined) {
+      const sanitized = sanitizeString(body.category, 50);
+      if (!sanitized) {
+        return NextResponse.json({ error: "Invalid category" }, { status: 400 });
+      }
+      updateData.category = sanitized.trim();
+    }
+
+    if (body.visibility !== undefined) {
+      if (body.visibility !== "public" && body.visibility !== "private") {
+        return NextResponse.json({ error: "Invalid visibility" }, { status: 400 });
+      }
+      updateData.visibility = body.visibility;
+    }
+
+    if (body.prompt !== undefined) {
+      const sanitized = sanitizeString(body.prompt, 10000);
+      if (!sanitized || sanitized.length < 1) {
+        return NextResponse.json({ error: "Invalid prompt content" }, { status: 400 });
+      }
+      updateData.promptContent = sanitized.trim();
+    }
+
+    // ✅ MEDIA URL REPLACEMENT (Atomic with Cloudinary cleanup)
+    if (body.media !== undefined) {
+      if (!Array.isArray(body.media)) {
+        return NextResponse.json({ error: "Media must be an array" }, { status: 400 });
       }
 
-      if (category !== null) {
-        const sanitized = sanitizeString(String(category), 50);
-        if (!sanitized) {
-          return NextResponse.json({ error: "Invalid category" }, { status: 400 });
-        }
-        updateData.category = sanitized.trim();
+      const cloudinaryDomain = "res.cloudinary.com";
+      const isValid = body.media.every(url =>
+        typeof url === "string" && url.includes(cloudinaryDomain)
+      );
+      if (!isValid) {
+        return NextResponse.json({ error: "Invalid media URLs" }, { status: 400 });
       }
 
-      if (visibility !== null) {
-        const vis = String(visibility);
-        if (vis !== "public" && vis !== "private") {
-          return NextResponse.json({ error: "Invalid visibility" }, { status: 400 });
-        }
-        updateData.visibility = vis;
-      }
+      // Delete old media from Cloudinary BEFORE DB update
+      const oldMedia = prompt.media || [];
 
-      if (promptText !== null) {
-        const sanitized = sanitizeString(String(promptText), 10000);
-        if (!sanitized || sanitized.length < 1) {
-          return NextResponse.json({ error: "Invalid prompt content" }, { status: 400 });
-        }
-        updateData.promptContent = sanitized.trim();
-      }
+      if (oldMedia.length > 0) {
+        console.log(`[Media Replacement] Deleting ${oldMedia.length} old media files from Cloudinary...`);
 
-      // ✅ HANDLE MEDIA REPLACEMENT
-      if (replaceMedia === "1") {
-        const files = formData.getAll("files").filter(f => f && typeof f.arrayBuffer === "function");
-
-        if (files.length > 10) {
-          return NextResponse.json({ error: "Maximum 10 files allowed" }, { status: 400 });
-        }
-
-        // ✅ DELETE OLD MEDIA FROM CLOUDINARY
-        const oldMedia = prompt.media || [];
-        await Promise.allSettled(
+        const deletionResults = await Promise.allSettled(
           oldMedia.map(async (url) => {
             const publicId = getPublicIdFromUrl(url);
-            if (!publicId) return;
+            if (!publicId) {
+              console.warn(`[Media Deletion] Could not extract public ID from: ${url}`);
+              return { url, success: false, reason: 'Invalid public ID' };
+            }
 
             const resource_type = isVideoUrl(url) ? "video" : "image";
             try {
-              await cloudinary.uploader.destroy(publicId, { resource_type });
-              console.log(`Deleted old media: ${publicId}`);
+              const result = await cloudinary.uploader.destroy(publicId, { resource_type });
+
+              if (result.result === 'ok') {
+                console.log(`[Media Deletion] ✓ Deleted ${resource_type}: ${publicId}`);
+                return { url, publicId, success: true, result: result.result };
+              } else if (result.result === 'not found') {
+                console.warn(`[Media Deletion] Asset not found (already deleted?): ${publicId}`);
+                return { url, publicId, success: true, result: 'not_found' };
+              } else {
+                console.error(`[Media Deletion] Failed to delete ${publicId}: ${result.result}`);
+                return { url, publicId, success: false, result: result.result };
+              }
             } catch (err) {
-              console.error("Cloudinary delete error:", err?.message);
+              console.error(`[Media Deletion] Error deleting ${publicId}:`, err?.message || err);
+              return { url, publicId, success: false, error: err?.message };
             }
           })
         );
 
-        // ✅ UPLOAD NEW MEDIA
-        const newMediaUrls = [];
-        for (const file of files) {
-          try {
-            const fileName = file.name || "";
-            if (fileName.includes("..") || fileName.includes("/") || fileName.includes("\\")) {
-              console.warn("Skipping suspicious file:", fileName);
-              continue;
-            }
+        // Log summary
+        const successful = deletionResults.filter(r => r.status === 'fulfilled' && r.value.success).length;
+        const failed = deletionResults.length - successful;
+        console.log(`[Media Deletion] Summary: ${successful} deleted, ${failed} failed out of ${oldMedia.length}`);
 
-            if (!isValidFileType(file, ["image", "video"])) {
-              console.warn("Skipping invalid file type:", fileName);
-              continue;
-            }
-
-            const maxMB = file.type?.startsWith("video/") ? 50 : 10;
-            if (!isValidFileSize(file, maxMB)) {
-              console.warn("Skipping oversized file:", fileName);
-              continue;
-            }
-
-            const uploaded = await uploadFileToCloudinary(file);
-            if (uploaded?.secure_url) {
-              newMediaUrls.push(uploaded.secure_url);
-            }
-          } catch (uploadErr) {
-            console.error("File upload error:", uploadErr);
+        // Log failures in detail
+        deletionResults.forEach((result, idx) => {
+          if (result.status === 'fulfilled' && !result.value.success) {
+            console.error(`[Media Deletion] Failed item ${idx + 1}:`, result.value);
           }
-        }
-
-        updateData.media = newMediaUrls;
+        });
+      } else {
+        console.log(`[Media Replacement] No old media to delete`);
       }
 
-    } else {
-      // ✅ HANDLE JSON (no file uploads)
-      const body = await req.json().catch(() => null);
-      if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-
-      if (body.title !== undefined) {
-        const sanitized = sanitizeString(body.title, 200);
-        if (!sanitized || sanitized.length < 1) {
-          return NextResponse.json({ error: "Invalid title" }, { status: 400 });
-        }
-        updateData.title = sanitized.trim();
-      }
-
-      if (body.category !== undefined) {
-        const sanitized = sanitizeString(body.category, 50);
-        if (!sanitized) {
-          return NextResponse.json({ error: "Invalid category" }, { status: 400 });
-        }
-        updateData.category = sanitized.trim();
-      }
-
-      if (body.visibility !== undefined) {
-        if (body.visibility !== "public" && body.visibility !== "private") {
-          return NextResponse.json({ error: "Invalid visibility" }, { status: 400 });
-        }
-        updateData.visibility = body.visibility;
-      }
-
-      if (body.prompt !== undefined) {
-        const sanitized = sanitizeString(body.prompt, 10000);
-        if (!sanitized || sanitized.length < 1) {
-          return NextResponse.json({ error: "Invalid prompt content" }, { status: 400 });
-        }
-        updateData.promptContent = sanitized.trim();
-      }
-
-      // ✅ MEDIA URL REPLACEMENT (without upload)
-      if (body.media !== undefined) {
-        if (!Array.isArray(body.media)) {
-          return NextResponse.json({ error: "Media must be an array" }, { status: 400 });
-        }
-
-        const cloudinaryDomain = "res.cloudinary.com";
-        const isValid = body.media.every(url =>
-          typeof url === "string" && url.includes(cloudinaryDomain)
-        );
-        if (!isValid) {
-          return NextResponse.json({ error: "Invalid media URLs" }, { status: 400 });
-        }
-
-        // Delete old media
-        const oldMedia = prompt.media || [];
-        await Promise.allSettled(
-          oldMedia.map(async (url) => {
-            const publicId = getPublicIdFromUrl(url);
-            if (!publicId) return;
-
-            const resource_type = isVideoUrl(url) ? "video" : "image";
-            try {
-              await cloudinary.uploader.destroy(publicId, { resource_type });
-            } catch (err) {
-              console.error("Cloudinary delete error:", err?.message);
-            }
-          })
-        );
-
-        updateData.media = body.media;
-      }
+      updateData.media = body.media;
     }
 
     const updated = await prisma.prompt.update({

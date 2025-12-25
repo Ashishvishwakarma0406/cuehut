@@ -20,6 +20,16 @@ export default function Navbar() {
     let cancelled = false;
     const fetchUser = async () => {
       try {
+        // First check auth status with cache (prevents duplicate calls)
+        const isAuthenticated = await fetchAuthStatus();
+
+        if (!isAuthenticated) {
+          if (!cancelled) setUser(null);
+          if (!cancelled) setLoading(false);
+          return;
+        }
+
+        // Only fetch full user details if authenticated
         const res = await fetch("/api/user/me", { credentials: "include", cache: "no-store" });
         if (!res.ok) {
           if (!cancelled) setUser(null);

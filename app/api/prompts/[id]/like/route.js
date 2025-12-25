@@ -1,140 +1,152 @@
-// app/api/prompts/[id]/like/route.js
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getUserIdFromRequest } from "@/lib/apiHelpers";
+import { getUserIdFromRequest } from "@/lib/authHelper";
 import { isValidUUID } from "@/lib/validation";
-import { getClientIdentifier, rateLimitMiddleware } from "@/lib/rateLimit";
+import { rateLimit, getClientIdentifier } from "@/lib/rateLimit";
+import { apiSuccess, apiError } from "@/lib/api-response";
 
 export const runtime = "nodejs";
 
-/**
- * Helper: extract prompt id from request URL path.
- * Works for routes like /api/prompts/{id}/like
- */
-function extractPromptIdFromUrl(req) {
+export async function POST(req, { params }) {
   try {
-    const url = new URL(req.url);
-    const parts = url.pathname.split("/").filter(Boolean); // ['api','prompts','{id}','like']
-    const promptsIndex = parts.indexOf("prompts");
-    if (promptsIndex === -1) return null;
-    return parts[promptsIndex + 1] ?? null;
-  } catch {
-    return null;
+    // 1. Rate Limit
+    const clientId = getClientIdentifier(req);
+    const { success } = await rateLimit(`like:${clientId}`, 30, 60);
+
+    if (!success) {
+      return apiError("Too many requests", "RATE_LIMIT_EXCEEDED", 429);
+    }
+
+    // 2. Validate ID from params (Next.js 15: params is a Promise)
+    const { id: promptId } = await params;
+
+    if (!promptId || !isValidUUID(promptId)) {
+      return apiError("Invalid prompt ID", "INVALID_ID");
+    }
+
+    // 3. Auth Check
+    const userId = await getUserIdFromRequest(req);
+    if (!userId) {
+      return apiError("Unauthorized", "UNAUTHORIZED", 401);
+    }
+
+    // 4. Transactional Like/Unlike
+    const result = await prisma.$transaction(async (tx) => {
+      // Check if prompt exists and is valid
+      const prompt = await tx.prompt.findUnique({
+        where: { id: promptId },
+        select: { visibility: true, isDeleted: true },
+      });
+
+      if (!prompt || prompt.isDeleted) {
+        throw new Error("PROMPT_NOT_FOUND");
+      }
+
+      // Backend Safety Net: Reject likes on private prompts
+      if (prompt.visibility !== "public") {
+        return {
+          error: {
+            code: "PRIVATE_PROMPT",
+            message: "Likes are disabled for private prompts"
+          },
+          status: 403
+        };
+      }
+
+      const existingLike = await tx.like.findUnique({
+        where: { user_prompt_unique: { userId, promptId } },
+      });
+
+      if (existingLike) {
+        // Unlike
+        await tx.like.delete({
+          where: { user_prompt_unique: { userId, promptId } },
+        });
+        const updatedPrompt = await tx.prompt.update({
+          where: { id: promptId },
+          data: { likesCount: { decrement: 1 } },
+          select: { likesCount: true },
+        });
+
+        // Safety clamp
+        const safeCount = Math.max(0, updatedPrompt.likesCount);
+        if (updatedPrompt.likesCount < 0) {
+          await tx.prompt.update({ where: { id: promptId }, data: { likesCount: 0 } });
+        }
+
+        return { liked: false, likes: safeCount };
+      } else {
+        // Like
+        await tx.like.create({
+          data: { userId, promptId },
+        });
+        const updatedPrompt = await tx.prompt.update({
+          where: { id: promptId },
+          data: { likesCount: { increment: 1 } },
+          select: { likesCount: true },
+        });
+        return { liked: true, likes: updatedPrompt.likesCount };
+      }
+    });
+
+    // CRITICAL: Return the transaction result to the client
+    // Backend safety net response
+    if (result.error) {
+      return apiError(result.error.message, result.error.code, result.status || 403);
+    }
+
+    // Success response with authoritative state
+    return apiSuccess(result);
+
+  } catch (err) {
+    if (err.message === "PROMPT_NOT_FOUND") {
+      return apiError("Prompt not found", "NOT_FOUND", 404);
+    }
+    // Handle Prisma unique constraint violation race condition
+    if (err.code === 'P2002') {
+      // Just fetch current state and return it to sync UI
+      const { id: promptId } = await params;
+      const userId = await getUserIdFromRequest(req);
+      const validCount = await prisma.like.count({ where: { promptId } });
+      const validLiked = await prisma.like.findUnique({
+        where: { user_prompt_unique: { userId, promptId } }
+      });
+      return apiSuccess({ liked: !!validLiked, likes: validCount });
+    }
+
+    return apiError("Failed to toggle like", "INTERNAL_ERROR", 500, err);
   }
 }
 
-export async function POST(req) {
+export async function GET(req, { params }) {
   try {
-    // ✅ RATE LIMITING
-    const clientId = getClientIdentifier(req);
-    const limit = rateLimitMiddleware(`like:${clientId}`, 30, 60 * 1000); // 30 requests per minute
-    if (!limit.allowed) {
-      return NextResponse.json(
-        { error: "Too many requests. Please try again later." },
-        { status: 429, headers: { "Retry-After": String(Math.ceil((limit.resetAt - Date.now()) / 1000)) } }
-      );
-    }
+    const { id: promptId } = await params;
 
-    const promptId = extractPromptIdFromUrl(req);
-    if (!promptId) return NextResponse.json({ error: "Invalid prompt id" }, { status: 400 });
-
-    // ✅ VALIDATE UUID
-    if (!isValidUUID(promptId)) {
-      return NextResponse.json({ error: "Invalid prompt id format" }, { status: 400 });
+    if (!promptId || !isValidUUID(promptId)) {
+      return apiError("Invalid prompt ID", "INVALID_ID");
     }
 
     const userId = await getUserIdFromRequest(req);
-    if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-    // Validate prompt
-    const prompt = await prisma.prompt.findUnique({
-      where: { id: promptId },
-      select: { id: true, visibility: true, likesCount: true },
-    });
-
-    // 🔥 HARD DELETE SAFE BEHAVIOR
-    if (!prompt || prompt.visibility !== "public") {
-      return NextResponse.json(
-        { likes: 0, liked: false },
-        { status: 200 }
-      );
-    }
-
-
-
-    // Try create like; if unique violation -> remove like (toggle)
-    try {
-      await prisma.like.create({ data: { userId, promptId } });
-      const after = await prisma.prompt.update({
-        where: { id: promptId },
-        data: { likesCount: { increment: 1 } },
-        select: { likesCount: true },
-      });
-      return NextResponse.json({ liked: true, likes: after.likesCount }, { status: 200 });
-    } catch (err) {
-      // Prisma unique constraint is P2002
-      if (err?.code === "P2002") {
-        // unlike: delete the like record
-        const del = await prisma.like.deleteMany({ where: { userId, promptId } });
-        if (del.count === 1) {
-          const after = await prisma.prompt.update({
-            where: { id: promptId },
-            data: { likesCount: { decrement: 1 } },
-            select: { likesCount: true },
-          });
-          const likes = Math.max(after.likesCount, 0);
-          if (after.likesCount < 0) {
-            // clamp to zero (defensive)
-            await prisma.prompt.update({ where: { id: promptId }, data: { likesCount: 0 } });
-            return NextResponse.json({ liked: false, likes: 0 }, { status: 200 });
-          }
-          return NextResponse.json({ liked: false, likes }, { status: 200 });
-        } else {
-          // nothing deleted for some reason — return current value
-          const current = await prisma.prompt.findUnique({ where: { id: promptId }, select: { likesCount: true } });
-          return NextResponse.json({ liked: true, likes: current?.likesCount ?? 0 }, { status: 200 });
-        }
-      }
-      throw err;
-    }
-  } catch (e) {
-    console.error("POST /api/prompts/[id]/like error:", e);
-    return NextResponse.json({ error: "Failed to toggle like" }, { status: 500 });
-  }
-}
-
-export async function GET(req) {
-  try {
-    const promptId = extractPromptIdFromUrl(req);
-    if (!promptId) return NextResponse.json({ error: "Invalid prompt id" }, { status: 400 });
-
-    // ✅ VALIDATE UUID
-    if (!isValidUUID(promptId)) {
-      return NextResponse.json({ error: "Invalid prompt id format" }, { status: 400 });
-    }
-
-    const userId = await getUserIdFromRequest(req); // may be null
 
     const prompt = await prisma.prompt.findUnique({
       where: { id: promptId },
-      select: { id: true, visibility: true, likesCount: true, isDeleted: true },
+      select: { likesCount: true, visibility: true, isDeleted: true },
     });
+
     if (!prompt || prompt.visibility !== "public" || prompt.isDeleted) {
-      return NextResponse.json({ error: "Prompt not found" }, { status: 404 });
+      return apiError("Prompt not found", "NOT_FOUND", 404);
     }
 
     let liked = false;
     if (userId) {
-      // use compound unique name from your schema: user_prompt_unique
-      const like = await prisma.like.findUnique({
-        where: { user_prompt_unique: { userId, promptId } },
-      }).catch(() => null);
-      liked = !!like;
+      const count = await prisma.like.count({
+        where: { userId, promptId }
+      });
+      liked = count > 0;
     }
 
-    return NextResponse.json({ likes: Math.max(prompt.likesCount || 0, 0), liked }, { status: 200 });
-  } catch (e) {
-    console.error("GET /api/prompts/[id]/like error:", e);
-    return NextResponse.json({ error: "Failed to load like status" }, { status: 500 });
+    return apiSuccess({ likes: Math.max(prompt.likesCount, 0), liked });
+
+  } catch (err) {
+    return apiError("Failed to fetch like status", "INTERNAL_ERROR", 500, err);
   }
 }

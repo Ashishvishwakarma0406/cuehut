@@ -16,13 +16,27 @@ export async function GET(request) {
       userIdToQuery = ownerIdParam;
     }
 
-    const prompts = await prisma.prompt.findMany({
-      where: { ownerId: userIdToQuery, visibility: "private", isDeleted: false },
-      include: { owner: { select: { id: true, name: true, username: true } } },
-      orderBy: { createdAt: "desc" },
-    });
+    const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "20", 10), 1), 50);
+    const cursor = Math.max(parseInt(searchParams.get("cursor") || "0", 10), 0);
 
-    return NextResponse.json({ prompts }, { status: 200 });
+    const where = { ownerId: userIdToQuery, visibility: "private", isDeleted: false };
+
+    const [prompts, total] = await Promise.all([
+      prisma.prompt.findMany({
+        where,
+        include: { owner: { select: { id: true, name: true, username: true } } },
+        orderBy: { createdAt: "desc" },
+        take: limit,
+        skip: cursor,
+      }),
+      prisma.prompt.count({ where })
+    ]);
+
+    return NextResponse.json({
+      prompts,
+      nextCursor: cursor + prompts.length,
+      hasMore: cursor + prompts.length < total
+    }, { status: 200 });
   } catch (err) {
     console.error("GET /api/prompts/privateprompt error:", err);
     return NextResponse.json({ error: "An unexpected error occurred." }, { status: 500 });

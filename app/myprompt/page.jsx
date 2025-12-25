@@ -6,11 +6,11 @@ import { useRouter } from "next/navigation";
 import PromptCard from "@/components/PromptCard";
 import PromptDetailModal from "@/components/PromptDetailModel";
 import { Loader2, RefreshCw } from "lucide-react";
-import { 
-  fetchAuthStatus, 
-  fetchMyPrompts, 
-  deletePrompt, 
-  invalidateMyPromptsCaches 
+import {
+  fetchAuthStatus,
+  fetchMyPrompts,
+  deletePrompt,
+  invalidateMyPromptsCaches
 } from "@/lib/cachedApi";
 
 export default function MyPromptsPage() {
@@ -31,12 +31,12 @@ export default function MyPromptsPage() {
   // AUTH-CHECK with caching (optimized)
   useEffect(() => {
     let cancelled = false;
-    
+
     const verify = async () => {
       try {
         // Use cached auth check
         const isAuthenticated = await fetchAuthStatus();
-        
+
         if (!cancelled) {
           if (isAuthenticated === false) {
             router.replace("/user/login");
@@ -64,13 +64,18 @@ export default function MyPromptsPage() {
     };
 
     verify();
-    
+
     return () => {
       cancelled = true;
     };
   }, [router]);
 
   // Fetch prompts when tab/user changes (with caching)
+  // Fetch prompts when tab/user changes (with caching)
+  const [nextCursor, setNextCursor] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+
   useEffect(() => {
     if (!userId) return;
 
@@ -81,21 +86,29 @@ export default function MyPromptsPage() {
         setLoading(true);
         setError("");
 
+        // Reset list on view change/refresh
+        setPrompts([]);
+        setNextCursor(null);
+        setHasMore(false);
+
         // Use cached fetch function
         const result = await fetchMyPrompts({
           view: activeView,
           userId: userId,
           forceRefresh: isRefreshing,
+          cursor: null,
+          limit: 20
         });
 
         if (!cancelled) {
-          // Check if needs authentication
           if (result.needsAuth) {
             router.replace("/user/login");
             return;
           }
 
-          setPrompts(result.prompts);
+          setPrompts(result.prompts || []);
+          setNextCursor(result.nextCursor);
+          setHasMore(result.hasMore);
         }
       } catch (err) {
         console.error("Failed to fetch prompts:", err);
@@ -116,6 +129,34 @@ export default function MyPromptsPage() {
       cancelled = true;
     };
   }, [activeView, userId, router, isRefreshing]);
+
+  const handleLoadMore = async () => {
+    if (!nextCursor || isLoadingMore) return;
+
+    setIsLoadingMore(true);
+    try {
+      const result = await fetchMyPrompts({
+        view: activeView,
+        userId: userId,
+        cursor: nextCursor,
+        limit: 20
+      });
+
+      if (result.needsAuth) {
+        router.replace("/user/login");
+        return;
+      }
+
+      setPrompts(prev => [...prev, ...result.prompts]);
+      setNextCursor(result.nextCursor);
+      setHasMore(result.hasMore);
+
+    } catch (err) {
+      console.error("Load more failed", err);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
 
   // HARD DELETE prompt (with cache invalidation)
   const handleDelete = async (id) => {
@@ -314,6 +355,20 @@ export default function MyPromptsPage() {
                 />
               );
             })}
+          </div>
+        )}
+
+        {/* Load More Button */}
+        {!loading && hasMore && (
+          <div className="flex justify-center mt-12 pb-8">
+            <button
+              onClick={handleLoadMore}
+              disabled={isLoadingMore}
+              className="px-6 py-3 bg-[#1e1b2a] border border-[#2a273b] hover:border-[#8B5CF6] text-white rounded-lg transition-colors flex items-center gap-2"
+            >
+              {isLoadingMore ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+              Load More
+            </button>
           </div>
         )}
       </div>

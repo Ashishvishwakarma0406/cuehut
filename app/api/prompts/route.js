@@ -1,54 +1,26 @@
 // api/prompts/route.js
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import cloudinary from "@/lib/cloudinary";
-import { getUserIdFromRequest } from "@/lib/apiHelpers";
-import { sanitizeString, isValidFileType, isValidFileSize } from "@/lib/validation";
+import { getUserIdFromRequest } from "@/lib/authHelper";
 import { generateShortId } from "@/lib/slug";
-
+import { PromptCreateSchema } from "@/schemas/prompt";
+import { apiSuccess, apiError } from "@/lib/api-response";
+import logger from "@/lib/logger";
 
 export const runtime = "nodejs";
 
-// ✅ FINAL: Optimized Cloudinary upload helper
-async function uploadFileToCloudinary(file) {
-  const arrayBuffer = await file.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-
-  const isVideo = file.type?.startsWith("video/");
-
-  const uploadOptions = {
-    folder: "promteplat/prompts",
-    resource_type: isVideo ? "video" : "image",
-    fetch_format: "auto",
-    use_filename: false,
-    unique_filename: true,
-    overwrite: false,
-  };
-
-  if (isVideo) {
-    // ✅ Near-lossless video compression (~40–70%)
-    uploadOptions.quality = "auto:eco";
-    uploadOptions.video_codec = "auto";
-    uploadOptions.bit_rate = "auto";
-  } else {
-    // ✅ Near-lossless image compression (~30–50%)
-    uploadOptions.quality = "auto:good";
-    uploadOptions.flags = "progressive";
-  }
-
-  return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      uploadOptions,
-      (err, res) => (err ? reject(err) : resolve(res))
-    );
-    stream.end(buffer);
-  });
-}
-
-// ======================= GET PUBLIC PROMPTS =======================
-export async function GET() {
+// ======================= GET PUBLIC PROMPTS (PAGINATED) =======================
+export async function GET(request) {
   try {
-    const prompts = await prisma.prompt.findMany({
+    const { searchParams } = new URL(request.url);
+    const limit = parseInt(searchParams.get("limit") || "20", 10);
+    const cursor = searchParams.get("cursor");
+
+    // Enforce max limit
+    const take = Math.min(Math.max(limit, 1), 100);
+
+    const queryOptions = {
+      take: take + 1, // Fetch one extra to determine next cursor
       where: {
         visibility: "public",
         isDeleted: false,
@@ -57,78 +29,73 @@ export async function GET() {
         owner: { select: { id: true, name: true, username: true } },
       },
       orderBy: { createdAt: "desc" },
-      take: 100,
-    });
+    };
 
-    return NextResponse.json(prompts, { status: 200 });
+    if (cursor) {
+      queryOptions.cursor = { id: cursor };
+      queryOptions.skip = 1; // Skip the cursor itself
+    }
+
+    // ✅ REDIS CACHE (First Page Only)
+    const { default: redis } = await import("@/lib/redis");
+    const CACHE_KEY = "prompts:public:first_page";
+
+    // Only cache if no cursor/limit modifications (standard feed)
+    const isFirstPage = !cursor;
+
+    if (isFirstPage) {
+      const cached = await redis.get(CACHE_KEY);
+      if (cached) {
+        return apiSuccess(cached);
+      }
+    }
+
+    const prompts = await prisma.prompt.findMany(queryOptions);
+
+    let nextCursor = null;
+    let hasMore = false;
+
+    if (prompts.length > take) {
+      hasMore = true;
+      nextCursor = prompts[take - 1].id;
+      prompts.pop(); // Remove the extra item
+    }
+
+    const responsePayload = {
+      data: prompts,
+      nextCursor,
+      hasMore,
+    };
+
+    if (isFirstPage && prompts.length > 0) {
+      await redis.setex(CACHE_KEY, 60, JSON.stringify(responsePayload));
+    }
+
+    return apiSuccess(responsePayload);
+
   } catch (err) {
-    console.error("GET /api/prompts error:", err);
-    return NextResponse.json(
-      { error: "Failed to fetch prompts" },
-      { status: 500 }
-    );
+    logger.error({ err }, "GET /api/prompts error");
+    return apiError("Failed to fetch prompts", "FETCH_ERROR", 500);
   }
 }
 
-// ======================= CREATE PROMPT =======================
+// ======================= CREATE PROMPT (JSON BODY) =======================
 export async function POST(request) {
   try {
     const userId = await getUserIdFromRequest(request);
     if (!userId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return apiError("Unauthorized", "UNAUTHORIZED", 401);
     }
 
-    const formData = await request.formData();
+    const body = await request.json().catch(() => null);
+    if (!body) return apiError("Invalid request body", "INVALID_BODY");
 
-    const title = sanitizeString(String(formData.get("title") || ""), 200);
-    const category = sanitizeString(String(formData.get("category") || ""), 50);
-    const visibilityRaw = String(formData.get("visibility") || "private");
-    const promptText = sanitizeString(String(formData.get("prompt") || ""), 10000);
-
-    const visibility = visibilityRaw === "public" ? "public" : "private";
-
-    if (!title || !category || !promptText) {
-      return NextResponse.json(
-        { error: "title, category, and prompt are required" },
-        { status: 400 }
-      );
+    const validation = PromptCreateSchema.safeParse(body);
+    if (!validation.success) {
+      return apiError(validation.error.errors[0].message, "VALIDATION_ERROR");
     }
 
-    const files = formData
-      .getAll("files")
-      .filter((f) => f && typeof f.arrayBuffer === "function");
-
-    if (files.length > 10) {
-      return NextResponse.json(
-        { error: "Maximum 10 files allowed" },
-        { status: 400 }
-      );
-    }
-
-    const mediaUrls = [];
-
-    for (const file of files) {
-      try {
-        const fileName = file.name || "";
-
-        // Security checks
-        if (fileName.includes("..") || fileName.includes("/") || fileName.includes("\\")) {
-          continue;
-        }
-
-        if (!isValidFileType(file, ["image", "video"])) continue;
-
-        const maxMB = file.type?.startsWith("video/") ? 50 : 10;
-        if (!isValidFileSize(file, maxMB)) continue;
-
-        const uploaded = await uploadFileToCloudinary(file);
-        if (uploaded?.secure_url) {
-          mediaUrls.push(uploaded.secure_url);
-        }
-      } catch (e) {
-        console.error("Upload failed:", file.name, e);
-      }
-    }
+    const { title, category, prompt, visibility, media } = validation.data;
 
     const created = await prisma.prompt.create({
       data: {
@@ -137,21 +104,18 @@ export async function POST(request) {
         title: title.trim(),
         category: category.trim(),
         visibility,
-        promptContent: promptText.trim(),
-        media: mediaUrls,
+        promptContent: prompt.trim(),
+        media: media || [], // Store URLs directly
       },
       include: {
         owner: { select: { id: true, name: true, username: true } },
       },
     });
 
+    return apiSuccess(created, 201);
 
-    return NextResponse.json(created, { status: 201 });
   } catch (err) {
-    console.error("POST /api/prompts error:", err);
-    return NextResponse.json(
-      { error: "Failed to create prompt" },
-      { status: 500 }
-    );
+    logger.error({ err }, "POST /api/prompts error");
+    return apiError("Failed to create prompt", "CREATE_ERROR", 500, err);
   }
 }

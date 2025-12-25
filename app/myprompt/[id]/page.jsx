@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import PromptActions from "@/components/PromptActions";
 import ProtectedPromptContent from "@/components/ProtectedPromptContent";
+import { getOptimizedMediaUrl } from "@/lib/cloudinary-url";
 
 export default async function MyPromptDetailPage({ params }) {
   const { id } = await params;
@@ -52,8 +53,10 @@ export default async function MyPromptDetailPage({ params }) {
             {prompt.media.map((url) => (
               <img
                 key={url}
-                src={url}
+                src={getOptimizedMediaUrl(url, { width: 1200 })}
                 alt={prompt.title}
+                loading="lazy"
+                decoding="async"
                 className="rounded-xl border border-[#2a273b]"
               />
             ))}

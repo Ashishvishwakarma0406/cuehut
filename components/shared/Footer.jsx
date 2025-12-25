@@ -101,19 +101,25 @@ export default function Footer() {
                         className="flex gap-6"
                     >
                         <Link
-                            href="/legal/"
+                            href="/legal#cookie-policy"
+                            className="transition-colors hover:text-indigo-400"
+                        >
+                            Cookie Policy
+                        </Link>
+                        <Link
+                            href="/legal#privacy"
                             className="transition-colors hover:text-indigo-400"
                         >
                             Privacy Policy
                         </Link>
                         <Link
-                            href="/legal/"
+                            href="/legal#terms"
                             className="transition-colors hover:text-indigo-400"
                         >
                             Terms of Service
                         </Link>
                         <Link
-                            href="#about-hero"
+                            href="/#about-hero"
                             className="transition-colors hover:text-indigo-400"
                         >
                             About Us

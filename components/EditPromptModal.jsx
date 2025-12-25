@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { X, Loader2, Upload } from "lucide-react";
+import { validateMediaFiles } from "@/lib/media-validation";
 
 export default function EditPromptModal({ open, prompt, categories, catLoading, onClose, onSaved }) {
     const [form, setForm] = useState({
@@ -13,6 +14,7 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
     });
 
     const [newFiles, setNewFiles] = useState([]);
+    const [fileErrors, setFileErrors] = useState([]);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
 
@@ -30,6 +32,7 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
         });
 
         setNewFiles([]);
+        setFileErrors([]);
         setError("");
     }, [open, prompt]);
 
@@ -40,6 +43,28 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
         setForm((p) => ({ ...p, [id]: value }));
     };
 
+    // Handle file selection with strict validation
+    const handleFileChange = (e) => {
+        const selectedFiles = Array.from(e.target.files);
+
+        // Validate files (images only, 10MB limit)
+        const validation = validateMediaFiles(selectedFiles);
+
+        if (!validation.valid) {
+            setFileErrors(validation.errors.map(err => ({
+                fileName: err.fileName,
+                reason: err.error,
+            })));
+            setNewFiles([]);
+            e.target.value = ''; // Clear input
+            return;
+        }
+
+        // All files valid
+        setNewFiles(selectedFiles);
+        setFileErrors([]);
+    };
+
     // ----------------------------
     // Submit update
     // ----------------------------
@@ -48,25 +73,48 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
         setError("");
 
         try {
-            const formData = new FormData();
+            // 1. Upload new files if selected
+            let mediaUrls = undefined;
 
-            formData.append("title", form.title);
-            formData.append("category", form.category);
-            formData.append("visibility", form.visibility);
-            formData.append("prompt", form.prompt);
-
-            // ✅ If user selected new files → replace media
             if (newFiles.length > 0) {
-                newFiles.forEach((file) => {
-                    formData.append("files", file);
+                const { uploadToCloudinary } = await import('@/lib/cloudinary-client');
+                const { compressMediaFiles } = await import('@/lib/image-compression');
+
+                // Compress images before upload (videos skip compression)
+                const compressedFiles = await compressMediaFiles(newFiles);
+
+                const uploadPromises = compressedFiles.map(file => uploadToCloudinary(file));
+                const results = await Promise.allSettled(uploadPromises);
+
+                const uploaded = [];
+                results.forEach(res => {
+                    if (res.status === 'fulfilled') uploaded.push(res.value);
+                    else console.error("Upload failed", res.reason);
                 });
-                formData.append("replaceMedia", "1");
+
+                if (uploaded.length !== compressedFiles.length) {
+                    throw new Error("Some files failed to upload");
+                }
+                mediaUrls = uploaded;
             }
 
+            // 2. Prepare JSON payload
+            const payload = {
+                title: form.title,
+                category: form.category,
+                visibility: form.visibility,
+                prompt: form.prompt,
+            };
+
+            if (mediaUrls) {
+                payload.media = mediaUrls;
+            }
+
+            // 3. Send JSON PATCH
             const res = await fetch(`/api/prompts/${prompt.id}`, {
                 method: "PATCH",
-                credentials: "include",
-                body: formData, // NO JSON HEADER
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
             });
 
             const data = await res.json();
@@ -195,7 +243,7 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
                                     Drag & drop or <span className="text-[#8B5CF6]">browse</span>
                                 </p>
                                 <p className="text-xs text-gray-500 mt-1">
-                                    Images / Videos · Max 10MB
+                                    Images only · Max 10MB
                                 </p>
 
                                 <input
@@ -203,8 +251,8 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
                                     type="file"
                                     className="hidden"
                                     multiple
-                                    accept="image/*,video/*"
-                                    onChange={(e) => setNewFiles(Array.from(e.target.files))}
+                                    accept="image/*"
+                                    onChange={handleFileChange}
                                 />
                             </label>
 
@@ -229,7 +277,7 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
 
                     <button
                         onClick={handleSave}
-                        disabled={saving}
+                        disabled={saving || fileErrors.length > 0}
                         className="px-4 py-2 rounded-lg bg-[#8B5CF6] hover:bg-[#7D49E0]
                        text-white flex items-center gap-2 disabled:opacity-60"
                     >

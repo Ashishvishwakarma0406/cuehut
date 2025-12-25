@@ -83,7 +83,15 @@ const LoginForm = () => {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || "Login failed");
+        // Backend returns error: { code, message }
+        // Sometimes legacy backends return error: "String"
+        let msg = "Login failed";
+        if (typeof data.error === 'string') {
+          msg = data.error;
+        } else if (data?.error?.message) {
+          msg = data.error.message;
+        }
+        throw new Error(msg);
       }
 
       if (data.user) {

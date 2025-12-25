@@ -2,6 +2,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { X, Save, Pencil, Copy as CopyIcon } from "lucide-react";
+import { getOptimizedMediaUrl, getModalUrl } from "@/lib/cloudinary-url";
 
 export default function PromptDetailModal({
   open,
@@ -106,7 +107,7 @@ export default function PromptDetailModal({
       document.removeEventListener("keydown", onKey);
       try {
         previouslyFocused.current?.focus?.();
-      } catch {}
+      } catch { }
     };
   }, [open, onClose]);
 
@@ -268,16 +269,16 @@ export default function PromptDetailModal({
               {prompt.media.map((url) => (
                 <div key={url} className="overflow-hidden rounded-xl border border-[#2a273b]">
                   {/\.(mp4|webm|mov|m4v|ogv)$/i.test(url) ? (
-                    <video src={url} controls className="w-full h-40 sm:h-56 object-cover" />
+                    <video src={getOptimizedMediaUrl(url)} controls loading="lazy" decoding="async" className="w-full h-40 sm:h-56 object-cover" />
                   ) : (
-                    <img src={url} alt="" className="w-full h-40 sm:h-56 object-cover" />
+                    <img src={getModalUrl(url)} loading="lazy" decoding="async" alt="" className="w-full h-40 sm:h-56 object-cover" />
                   )}
                 </div>
               ))}
             </div>
           ) : prompt.imageUrl ? (
             <div className="overflow-hidden rounded-xl border border-[#2a273b]">
-              <img src={prompt.imageUrl} alt="" className="w-full h-40 sm:h-56 object-cover" />
+              <img src={getModalUrl(prompt.imageUrl)} loading="lazy" decoding="async" alt="" className="w-full h-40 sm:h-56 object-cover" />
             </div>
           ) : null}
 

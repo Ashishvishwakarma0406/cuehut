@@ -1,92 +1,38 @@
-// app/api/user/send_register_otp/route.js
-import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { sendEmailOtp } from "@/lib/sendotp";
-import { isValidEmail, isValidUsername, isValidPassword, sanitizeString } from "@/lib/validation";
-import { getClientIdentifier, rateLimitMiddleware } from "@/lib/rateLimit";
+import { RegisterSchema } from "@/schemas/auth";
+import { rateLimit, getClientIdentifier } from "@/lib/rateLimit";
+import { apiSuccess, apiError } from "@/lib/api-response";
+import logger from "@/lib/logger";
 
 export async function POST(req) {
   try {
-    // ✅ RATE LIMITING
     const clientId = getClientIdentifier(req);
-    const limit = rateLimitMiddleware(`send_otp:${clientId}`, 5, 15 * 60 * 1000); // 5 requests per 15 minutes
-    if (!limit.allowed) {
-      return NextResponse.json(
-        { error: "Too many requests. Please try again later." },
-        { status: 429, headers: { "Retry-After": String(Math.ceil((limit.resetAt - Date.now()) / 1000)) } }
-      );
+    const { success, reset } = await rateLimit(`send_otp:${clientId}`, 5, 900); // 5 req / 15 mins
+
+    if (!success) {
+      return apiError("Too many requests. Please try again later.", "RATE_LIMIT_EXCEEDED", 429);
     }
 
     const body = await req.json().catch(() => null);
-    if (!body) {
-      return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    if (!body) return apiError("Invalid request body", "INVALID_BODY");
+
+    // Zod Validation
+    const validation = RegisterSchema.safeParse(body);
+    if (!validation.success) {
+      return apiError(validation.error.errors[0].message, "VALIDATION_ERROR");
     }
 
-    const { name, username, email, password } = body;
+    const { name, username, email } = validation.data;
 
-    if (!name || !username || !email || !password) {
-      return NextResponse.json(
-        { error: "All fields are required" },
-        { status: 400 }
-      );
-    }
+    // Check existing user
+    const [userByUsername, userByEmail] = await Promise.all([
+      prisma.user.findUnique({ where: { username }, select: { id: true } }),
+      prisma.user.findUnique({ where: { email }, select: { id: true } }),
+    ]);
 
-    // ✅ VALIDATE INPUTS
-    if (!isValidEmail(email)) {
-      return NextResponse.json({ error: "Invalid email format" }, { status: 400 });
-    }
-
-    if (!isValidUsername(username)) {
-      return NextResponse.json(
-        { error: "Username must be 3-30 characters, alphanumeric with _ or -" },
-        { status: 400 }
-      );
-    }
-
-    if (!isValidPassword(password)) {
-      return NextResponse.json(
-        { error: "Password must be at least 8 characters with letters and numbers" },
-        { status: 400 }
-      );
-    }
-
-    const sanitizedName = sanitizeString(name, 100);
-    if (!sanitizedName || sanitizedName.length < 1) {
-      return NextResponse.json({ error: "Name must be 1-100 characters" }, { status: 400 });
-    }
-
-    // Check for username and email separately
-    const userByUsername = await prisma.user.findUnique({
-      where: { username },
-      select: { id: true }
-    });
-
-    const userByEmail = await prisma.user.findUnique({
-      where: { email },
-      select: { id: true }
-    });
-
-    // Provide accurate messages
-    if (userByUsername && userByEmail) {
-      return NextResponse.json(
-        { error: "Email and username are already registered." },
-        { status: 409 }
-      );
-    }
-
-    if (userByUsername) {
-      return NextResponse.json(
-        { error: "The username is already taken, please try a different one." },
-        { status: 409 }
-      );
-    }
-
-    if (userByEmail) {
-      return NextResponse.json(
-        { error: "This email is already registered." },
-        { status: 409 }
-      );
-    }
+    if (userByUsername) return apiError("Username is already taken", "USERNAME_TAKEN", 409);
+    if (userByEmail) return apiError("Email is already registered", "EMAIL_TAKEN", 409);
 
     // Generate OTP
     const otp = String(Math.floor(100000 + Math.random() * 900000));
@@ -97,15 +43,17 @@ export async function POST(req) {
       create: { email, code: otp },
     });
 
-    await sendEmailOtp(email, otp);
+    // Send Email (Async but we await it for reliability in this critical step)
+    try {
+      await sendEmailOtp(email, otp);
+    } catch (emailError) {
+      logger.error({ err: emailError, email }, "Failed to send OTP email");
+      return apiError("Failed to send OTP email", "EMAIL_SEND_FAILED", 500);
+    }
 
-    return NextResponse.json({ message: "OTP sent" }, { status: 200 });
+    return apiSuccess({ message: "OTP sent successfully" });
 
   } catch (err) {
-    console.error("send_register_otp:", err);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return apiError("Internal server error", "INTERNAL_ERROR", 500, err);
   }
 }

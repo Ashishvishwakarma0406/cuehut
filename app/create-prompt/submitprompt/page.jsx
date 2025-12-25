@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchAuthStatus, fetchCategories } from '@/lib/cachedApi';
 import { AlertCircle, X, FileWarning } from 'lucide-react';
+import { validateMediaFiles } from '@/lib/media-validation';
 
 const MAX_FILE_SIZE_MB = 10;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
@@ -79,41 +80,27 @@ const SubmitPromptForm = () => {
     return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i];
   };
 
-  // Validate and handle file selection
+  // Validate and handle file selection with strict rules
   const handleFileChange = (e) => {
     const selectedFiles = Array.from(e.target.files);
-    const errors = [];
-    const validFiles = [];
 
-    selectedFiles.forEach((file) => {
-      // Check file type
-      if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
-        errors.push({
-          fileName: file.name,
-          reason: 'Invalid file type. Only images and videos are allowed.',
-        });
-        return;
-      }
+    // Validate using centralized validator
+    const validation = validateMediaFiles(selectedFiles);
 
-      // Check file size (10MB limit)
-      if (file.size > MAX_FILE_SIZE_BYTES) {
-        errors.push({
-          fileName: file.name,
-          reason: `File size (${formatFileSize(file.size)}) exceeds the ${MAX_FILE_SIZE_MB}MB limit.`,
-        });
-        return;
-      }
-
-      validFiles.push(file);
-    });
-
-    setFiles(validFiles);
-    setFileErrors(errors);
-
-    // Clear the input if there were errors so user can try again
-    if (errors.length > 0) {
-      e.target.value = '';
+    if (!validation.valid) {
+      // Set errors for display
+      setFileErrors(validation.errors.map(err => ({
+        fileName: err.fileName,
+        reason: err.error,
+      })));
+      setFiles([]); // Clear files since validation failed
+      e.target.value = ''; // Clear input
+      return;
     }
+
+    // All files valid
+    setFiles(selectedFiles);
+    setFileErrors([]);
   };
 
   // Remove a specific file from the list
@@ -129,7 +116,6 @@ const SubmitPromptForm = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Block submission if there are file errors
     if (fileErrors.length > 0) {
       setMessage('Please resolve file errors before submitting.');
       return;
@@ -138,17 +124,46 @@ const SubmitPromptForm = () => {
     setLoading(true);
     setMessage('');
 
-    const data = new FormData();
-    Object.entries(formData).forEach(([key, value]) => data.append(key, value));
-
-    // Add files to FormData
-    files.forEach((file) => data.append('files', file));
-
     try {
+      const { uploadToCloudinary } = await import('@/lib/cloudinary-client');
+      const { compressMediaFiles } = await import('@/lib/image-compression');
+
+      // 1. Compress images (videos skip compression)
+      setMessage('Optimizing images...');
+      const compressedFiles = await compressMediaFiles(files);
+
+      // 2. Upload Files to Cloudinary
+      setMessage('Uploading media...');
+      const mediaUrls = [];
+      const uploadPromises = compressedFiles.map(file => uploadToCloudinary(file));
+
+      const results = await Promise.allSettled(uploadPromises);
+
+      results.forEach((res, idx) => {
+        if (res.status === 'fulfilled') {
+          mediaUrls.push(res.value);
+        } else {
+          console.error(`Failed to upload file ${idx + 1}:`, res.reason);
+        }
+      });
+
+      if (mediaUrls.length !== compressedFiles.length) {
+        throw new Error("Some files failed to upload. Please try again.");
+      }
+
+      // 3. Submit Prompt Data (JSON)
+      setMessage('Saving prompt...');
+      const payload = {
+        ...formData,
+        media: mediaUrls
+      };
+
       const res = await fetch('/api/prompts', {
         method: 'POST',
-        body: data,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       });
+
       const responseData = await res.json();
 
       if (res.ok) {
@@ -157,18 +172,19 @@ const SubmitPromptForm = () => {
         setFiles([]);
         setFileErrors([]);
 
-        // Reset file input
         const fileInput = document.getElementById('file-upload');
         if (fileInput) fileInput.value = '';
+
+        // Optional: redirect after success
+        setTimeout(() => router.push("/myprompt"), 1500);
+
       } else {
         const errorMessage = responseData.error || `Submission failed with status ${res.status}`;
         setMessage(`Submission failed: ${errorMessage}`);
-        console.error('Submission error:', responseData);
       }
     } catch (error) {
-      const errorMessage = error.message || 'An unexpected error occurred. Please try again.';
-      setMessage(`Error: ${errorMessage}`);
       console.error('Submission error:', error);
+      setMessage(`Error: ${error.message || 'An unexpected error occurred.'}`);
     } finally {
       setLoading(false);
     }
@@ -399,8 +415,8 @@ const SubmitPromptForm = () => {
 
           {message && (
             <div className={`mt-4 text-center p-3 rounded-lg ${message.includes('success')
-                ? 'bg-green-500/10 border border-green-500/30'
-                : 'bg-red-500/10 border border-red-500/30'
+              ? 'bg-green-500/10 border border-green-500/30'
+              : 'bg-red-500/10 border border-red-500/30'
               }`}>
               <p className={`text-sm font-medium ${message.includes('success') ? 'text-green-400' : 'text-red-400'
                 }`}>
