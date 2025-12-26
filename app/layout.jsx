@@ -6,6 +6,40 @@ import EditPromptModal from '@/components/EditPromptModal'
 import DeletePromptListener from '@/components/DeletePromptListener'
 import EditPromptController from '@/components/EditPromptController'
 
+// Global SEO Metadata
+export const metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_URL || 'http://localhost:3000'),
+  title: {
+    default: 'Cuehut – AI Prompt Database',
+    template: '%s | Cuehut',
+  },
+  description: 'Discover, share, and explore AI prompts for ChatGPT, Midjourney, and more. Browse curated prompts across categories like Business, Creative, Tech, and Productivity.',
+  keywords: ['AI prompts', 'ChatGPT prompts', 'Midjourney prompts', 'prompt database', 'AI tools', 'prompt library'],
+  authors: [{ name: 'Cuehut' }],
+  creator: 'Cuehut',
+  publisher: 'Cuehut',
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+    },
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'Cuehut',
+    title: 'Cuehut – AI Prompt Database',
+    description: 'Discover, share, and explore AI prompts for ChatGPT, Midjourney, and more.',
+    url: process.env.NEXT_PUBLIC_URL || 'http://localhost:3000',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Cuehut – AI Prompt Database',
+    description: 'Discover, share, and explore AI prompts for ChatGPT, Midjourney, and more.',
+  },
+};
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
