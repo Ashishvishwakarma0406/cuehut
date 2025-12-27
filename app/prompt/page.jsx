@@ -1,11 +1,10 @@
 // app/prompt/page.jsx
 "use client";
-import { slugify } from "@/lib/slug";
+import { generatePromptSlug } from "@/lib/slug";
 
 
 import { useEffect, useMemo, useState } from "react";
 import PromptCard from "@/components/PromptCard";
-import PromptDetailModal from "@/components/PromptDetailModel";
 import { Loader2, Search, RefreshCw } from "lucide-react";
 
 import {
@@ -26,9 +25,6 @@ export default function PublicPromptsPage() {
   const [sampledFirstPage, setSampledFirstPage] = useState(false);
   const [categories, setCategories] = useState([]);
   const [catLoading, setCatLoading] = useState(true);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState("view");
-  const [selectedPrompt, setSelectedPrompt] = useState(null);
   const [showFilters, setShowFilters] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -131,23 +127,6 @@ export default function PublicPromptsPage() {
     setCursor((c) => c + perPage);
   };
 
-  const openDetails = (prompt) => {
-    setSelectedPrompt(prompt);
-    setModalMode("view");
-    setModalOpen(true);
-  };
-
-  const closeModal = () => {
-    setModalOpen(false);
-    setSelectedPrompt(null);
-  };
-
-  const onSaved = (updated) => {
-    setPrompts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    setSelectedPrompt(updated);
-    // Invalidate cache since data changed
-    invalidatePromptCaches();
-  };
 
   // Manual refresh function
   const handleRefresh = () => {
@@ -370,7 +349,7 @@ export default function PublicPromptsPage() {
               className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-6"
             >
               {prompts.map((p) => {
-                const slug = `${slugify(p.title)}-${p.shortId}`;
+                const slug = generatePromptSlug(p.title, p.shortId);
 
                 return (
                   <PromptCard
@@ -410,15 +389,6 @@ export default function PublicPromptsPage() {
           </>
         )}
       </div>
-
-      <PromptDetailModal
-        open={modalOpen}
-        initialMode={modalMode}
-        prompt={selectedPrompt}
-        onClose={closeModal}
-        onSaved={onSaved}
-        isOwner={false}
-      />
     </div>
   );
 }

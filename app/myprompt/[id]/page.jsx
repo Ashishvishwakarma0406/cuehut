@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import PromptActions from "@/components/PromptActions";
 import ProtectedPromptContent from "@/components/ProtectedPromptContent";
-import { getOptimizedMediaUrl } from "@/lib/cloudinary-url";
+import { getOptimizedMediaUrl } from "@/lib/media-url";
 
 export default async function MyPromptDetailPage({ params }) {
   const { id } = await params;

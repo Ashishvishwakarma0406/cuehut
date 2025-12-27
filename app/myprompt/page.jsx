@@ -4,7 +4,6 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import PromptCard from "@/components/PromptCard";
-import PromptDetailModal from "@/components/PromptDetailModel";
 import { Loader2, RefreshCw } from "lucide-react";
 import {
   fetchAuthStatus,
@@ -23,10 +22,6 @@ export default function MyPromptsPage() {
 
   const router = useRouter();
 
-  // Modal state
-  const [modalOpen, setModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState("view");
-  const [selected, setSelected] = useState(null);
 
   // AUTH-CHECK with caching (optimized)
   useEffect(() => {
@@ -183,30 +178,6 @@ export default function MyPromptsPage() {
     invalidateMyPromptsCaches();
   };
 
-  // MODAL HELPERS
-  const openDetailsFor = (p) => {
-    setSelected(p);
-    setModalMode("view");
-    setModalOpen(true);
-  };
-
-  const openEditFor = (p) => {
-    setSelected(p);
-    setModalMode("edit");
-    setModalOpen(true);
-  };
-
-  const closeModal = () => {
-    setModalOpen(false);
-    setSelected(null);
-  };
-
-  const applySaved = (updated) => {
-    setPrompts((curr) => curr.map((p) => (p.id === updated.id ? updated : p)));
-    setSelected(updated);
-    // Invalidate cache since data changed
-    invalidateMyPromptsCaches();
-  };
 
   // UI fallback - initial loading (only on first load)
   if (loading && !userId) {
@@ -349,8 +320,6 @@ export default function MyPromptsPage() {
                   authorName={p.owner?.username || p.owner?.name}
                   likes={p.likesCount}
                   showLikeCount={isOwn}
-                  onDetails={() => openDetailsFor(p)}
-                  onUpdate={isOwn ? () => openEditFor(p) : undefined}
                   onDelete={isOwn ? () => handleDelete(p.id) : undefined}
                 />
               );
@@ -372,16 +341,6 @@ export default function MyPromptsPage() {
           </div>
         )}
       </div>
-
-      {/* Shared Modal */}
-      <PromptDetailModal
-        open={modalOpen}
-        initialMode={modalMode}
-        prompt={selected}
-        onClose={closeModal}
-        onSaved={applySaved}
-        isOwner={userId && selected && selected.ownerId === userId}
-      />
     </div>
   );
 }

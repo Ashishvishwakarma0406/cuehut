@@ -125,36 +125,40 @@ const SubmitPromptForm = () => {
     setMessage('');
 
     try {
-      const { uploadToCloudinary } = await import('@/lib/cloudinary-client');
       const { compressMediaFiles } = await import('@/lib/image-compression');
 
       // 1. Compress images (videos skip compression)
       setMessage('Optimizing images...');
       const compressedFiles = await compressMediaFiles(files);
 
-      // 2. Upload Files to Cloudinary
+      // 2. Upload Files to GCS via server API
       setMessage('Uploading media...');
-      const mediaUrls = [];
-      const uploadPromises = compressedFiles.map(file => uploadToCloudinary(file));
+      const uploadFormData = new FormData();
+      compressedFiles.forEach(file => uploadFormData.append('files', file));
 
-      const results = await Promise.allSettled(uploadPromises);
-
-      results.forEach((res, idx) => {
-        if (res.status === 'fulfilled') {
-          mediaUrls.push(res.value);
-        } else {
-          console.error(`Failed to upload file ${idx + 1}:`, res.reason);
-        }
+      const uploadRes = await fetch('/api/prompts/upload', {
+        method: 'POST',
+        body: uploadFormData,
       });
 
-      if (mediaUrls.length !== compressedFiles.length) {
+      if (!uploadRes.ok) {
+        const errorData = await uploadRes.json();
+        throw new Error(errorData.error || 'Upload failed');
+      }
+
+      const { paths: mediaUrls } = await uploadRes.json();
+
+      if (!mediaUrls || mediaUrls.length !== compressedFiles.length) {
         throw new Error("Some files failed to upload. Please try again.");
       }
 
       // 3. Submit Prompt Data (JSON)
       setMessage('Saving prompt...');
       const payload = {
-        ...formData,
+        title: formData.title,
+        category: formData.category,
+        visibility: formData.visibility,
+        prompt: formData.prompt,
         media: mediaUrls
       };
 

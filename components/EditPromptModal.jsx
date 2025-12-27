@@ -77,22 +77,28 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
             let mediaUrls = undefined;
 
             if (newFiles.length > 0) {
-                const { uploadToCloudinary } = await import('@/lib/cloudinary-client');
                 const { compressMediaFiles } = await import('@/lib/image-compression');
 
                 // Compress images before upload (videos skip compression)
                 const compressedFiles = await compressMediaFiles(newFiles);
 
-                const uploadPromises = compressedFiles.map(file => uploadToCloudinary(file));
-                const results = await Promise.allSettled(uploadPromises);
+                // Upload to GCS via server API
+                const formData = new FormData();
+                compressedFiles.forEach(file => formData.append('files', file));
 
-                const uploaded = [];
-                results.forEach(res => {
-                    if (res.status === 'fulfilled') uploaded.push(res.value);
-                    else console.error("Upload failed", res.reason);
+                const uploadRes = await fetch('/api/prompts/upload', {
+                    method: 'POST',
+                    body: formData,
                 });
 
-                if (uploaded.length !== compressedFiles.length) {
+                if (!uploadRes.ok) {
+                    const errorData = await uploadRes.json();
+                    throw new Error(errorData.error || 'Upload failed');
+                }
+
+                const { paths: uploaded } = await uploadRes.json();
+
+                if (!uploaded || uploaded.length !== compressedFiles.length) {
                     throw new Error("Some files failed to upload");
                 }
                 mediaUrls = uploaded;

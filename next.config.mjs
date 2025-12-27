@@ -18,7 +18,6 @@ const nextConfig = {
    */
   images: {
     domains: [
-      "res.cloudinary.com",
       "avatars.githubusercontent.com",
       "lh3.googleusercontent.com",
     ],
@@ -33,8 +32,6 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_SITE_NAME:
       process.env.NEXT_PUBLIC_SITE_NAME || "Promteplat",
-    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME:
-      process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
   },
 
   /**
@@ -91,9 +88,9 @@ const nextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: https://res.cloudinary.com https://lh3.googleusercontent.com https://avatars.githubusercontent.com",
+              "img-src 'self' data: https://lh3.googleusercontent.com https://avatars.githubusercontent.com",
               "font-src 'self' data:",
-              "connect-src 'self' https://oauth2.googleapis.com https://www.googleapis.com https://api.cloudinary.com",
+              "connect-src 'self' https://oauth2.googleapis.com https://www.googleapis.com",
               "frame-ancestors 'none'",
               "base-uri 'self'",
               "form-action 'self'",

@@ -5,18 +5,12 @@ import LikeButton from "@/components/LikeButton";
 import ShareMenu from "@/components/ShareMenu";
 import CopyButton from "@/components/CopyButton";
 import ProtectedPromptContent from "@/components/ProtectedPromptContent";
-import { getOptimizedMediaUrl } from "@/lib/cloudinary-url";
+import { getOptimizedMediaUrl } from "@/lib/media-url";
+import { extractShortId } from "@/lib/slug";
 
 
 
-/* -----------------------------
-   Helpers
------------------------------- */
-function extractShortId(slug) {
-  if (!slug) return null;
-  const parts = slug.split("-");
-  return parts.length >= 2 ? parts[parts.length - 1] : null;
-}
+
 
 /* -----------------------------
    SEO Metadata
@@ -63,6 +57,9 @@ export default async function PromptPage({ params }) {
   const { slug } = await params;
   const shortId = extractShortId(slug);
 
+  console.log("[PromptPage] slug:", slug);
+  console.log("[PromptPage] extracted shortId:", shortId);
+
   if (!shortId) notFound();
 
   const prompt = await prisma.prompt.findFirst({
@@ -75,6 +72,16 @@ export default async function PromptPage({ params }) {
       owner: { select: { name: true, username: true } },
     },
   });
+
+  console.log("[PromptPage] prompt found:", prompt ? "YES" : "NO");
+  if (!prompt) {
+    // Try to find without visibility filter to debug
+    const anyPrompt = await prisma.prompt.findFirst({
+      where: { shortId },
+      select: { id: true, visibility: true, isDeleted: true },
+    });
+    console.log("[PromptPage] prompt with shortId exists?", anyPrompt);
+  }
 
   if (!prompt) notFound();
 

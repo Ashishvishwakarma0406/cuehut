@@ -8,6 +8,7 @@ import {
   User,
   Heart,
 } from "lucide-react";
+import { getOptimizedMediaUrl } from "@/lib/media-url";
 
 
 const PromptCard = ({
@@ -15,7 +16,7 @@ const PromptCard = ({
   href,
   title,
   category,
-  visibility ="private",
+  visibility = "private",
   promptSnippet,
   fullPrompt,
   imageUrl,
@@ -24,7 +25,7 @@ const PromptCard = ({
   onUpdate,
   onDelete,
   isOwner = false,
-}) => { 
+}) => {
   const VisibilityIcon = visibility === "public" ? Globe : Lock;
   const fallbackImage = "/images/preview.png";
 
@@ -42,7 +43,8 @@ const PromptCard = ({
       return fallbackImage;
     }
 
-    return url;
+    // Convert GCS paths to optimizer API URLs
+    return getOptimizedMediaUrl(url, { width: 600 });
   })();
 
 

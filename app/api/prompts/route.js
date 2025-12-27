@@ -92,7 +92,7 @@ export async function POST(request) {
 
     const validation = PromptCreateSchema.safeParse(body);
     if (!validation.success) {
-      return apiError(validation.error.errors[0].message, "VALIDATION_ERROR");
+      return apiError(validation.error.issues?.[0]?.message || "Validation failed", "VALIDATION_ERROR");
     }
 
     const { title, category, prompt, visibility, media } = validation.data;

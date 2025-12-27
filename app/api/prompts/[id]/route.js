@@ -1,39 +1,8 @@
 // app/api/prompts/[id]/route.js
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import cloudinary from "@/lib/cloudinary";
+import { deleteFromGCS } from "@/lib/gcs-client";
 import { getUserIdFromRequest } from "@/lib/apiHelpers";
-
-/* utils */
-const isVideoUrl = (url) =>
-  /\.(mp4|webm|mov|m4v|ogv)$/i.test(url) || url.includes("/video/upload/");
-
-function getPublicIdFromUrl(url) {
-  try {
-    const u = new URL(url);
-    const path = u.pathname;
-
-    const uploadIdx = path.indexOf("/upload/");
-    if (uploadIdx === -1) return null;
-
-    let after = path.slice(uploadIdx + "/upload/".length);
-    const parts = after.split("/").filter(Boolean);
-
-    const versionIdx = parts.findIndex((p) => /^v\d+$/.test(p));
-    const start = versionIdx !== -1 ? versionIdx + 1 : 0;
-
-    const list = parts.slice(start);
-    if (!list.length) return null;
-
-    const last = list[list.length - 1];
-    const dot = last.lastIndexOf(".");
-    list[list.length - 1] = dot !== -1 ? last.slice(0, dot) : last;
-
-    return list.join("/");
-  } catch {
-    return null;
-  }
-}
 
 
 
@@ -106,7 +75,7 @@ export async function PATCH(req, { params }) {
     const contentType = req.headers.get("content-type") || "";
     if (contentType.includes("multipart/form-data")) {
       return NextResponse.json({
-        error: "FormData uploads not supported. Use client-side compression and send Cloudinary URLs."
+        error: "FormData uploads not supported. Use client-side compression and upload via /api/prompts/upload."
       }, { status: 400 });
     }
 
@@ -153,66 +122,38 @@ export async function PATCH(req, { params }) {
       updateData.promptContent = sanitized.trim();
     }
 
-    // ✅ MEDIA URL REPLACEMENT (Atomic with Cloudinary cleanup)
+    // ✅ MEDIA PATH REPLACEMENT (Atomic with GCS cleanup)
     if (body.media !== undefined) {
       if (!Array.isArray(body.media)) {
         return NextResponse.json({ error: "Media must be an array" }, { status: 400 });
       }
 
-      const cloudinaryDomain = "res.cloudinary.com";
-      const isValid = body.media.every(url =>
-        typeof url === "string" && url.includes(cloudinaryDomain)
+      // Validate: must be GCS paths (prompt-images/...) or legacy Cloudinary URLs
+      const isValid = body.media.every(path =>
+        typeof path === "string" &&
+        (path.startsWith("prompt-images/") || path.includes("cloudinary.com"))
       );
       if (!isValid) {
-        return NextResponse.json({ error: "Invalid media URLs" }, { status: 400 });
+        return NextResponse.json({ error: "Invalid media paths" }, { status: 400 });
       }
 
-      // Delete old media from Cloudinary BEFORE DB update
+      // Delete old media from GCS BEFORE DB update
       const oldMedia = prompt.media || [];
 
       if (oldMedia.length > 0) {
-        console.log(`[Media Replacement] Deleting ${oldMedia.length} old media files from Cloudinary...`);
+        console.log(`[Media Replacement] Deleting ${oldMedia.length} old media files from GCS...`);
 
         const deletionResults = await Promise.allSettled(
-          oldMedia.map(async (url) => {
-            const publicId = getPublicIdFromUrl(url);
-            if (!publicId) {
-              console.warn(`[Media Deletion] Could not extract public ID from: ${url}`);
-              return { url, success: false, reason: 'Invalid public ID' };
-            }
-
-            const resource_type = isVideoUrl(url) ? "video" : "image";
-            try {
-              const result = await cloudinary.uploader.destroy(publicId, { resource_type });
-
-              if (result.result === 'ok') {
-                console.log(`[Media Deletion] ✓ Deleted ${resource_type}: ${publicId}`);
-                return { url, publicId, success: true, result: result.result };
-              } else if (result.result === 'not found') {
-                console.warn(`[Media Deletion] Asset not found (already deleted?): ${publicId}`);
-                return { url, publicId, success: true, result: 'not_found' };
-              } else {
-                console.error(`[Media Deletion] Failed to delete ${publicId}: ${result.result}`);
-                return { url, publicId, success: false, result: result.result };
-              }
-            } catch (err) {
-              console.error(`[Media Deletion] Error deleting ${publicId}:`, err?.message || err);
-              return { url, publicId, success: false, error: err?.message };
-            }
+          oldMedia.map(async (path) => {
+            const success = await deleteFromGCS(path);
+            return { path, success };
           })
         );
 
         // Log summary
         const successful = deletionResults.filter(r => r.status === 'fulfilled' && r.value.success).length;
         const failed = deletionResults.length - successful;
-        console.log(`[Media Deletion] Summary: ${successful} deleted, ${failed} failed out of ${oldMedia.length}`);
-
-        // Log failures in detail
-        deletionResults.forEach((result, idx) => {
-          if (result.status === 'fulfilled' && !result.value.success) {
-            console.error(`[Media Deletion] Failed item ${idx + 1}:`, result.value);
-          }
-        });
+        console.log(`[Media Deletion] Summary: ${successful} deleted, ${failed} skipped out of ${oldMedia.length}`);
       } else {
         console.log(`[Media Replacement] No old media to delete`);
       }
@@ -271,24 +212,21 @@ export async function DELETE(req, { params }) {
     }
 
     /* ================================
-       1️⃣ DELETE CLOUDINARY MEDIA
+       1️⃣ DELETE GCS MEDIA
        ================================ */
     const media = prompt.media || [];
 
-    await Promise.allSettled(
-      media.map(async (url) => {
-        const publicId = getPublicIdFromUrl(url);
-        if (!publicId) return;
+    if (media.length > 0) {
+      console.log(`[Prompt Delete] Cleaning up ${media.length} media files from GCS...`);
 
-        const resource_type = isVideoUrl(url) ? "video" : "image";
+      await Promise.allSettled(
+        media.map(async (path) => {
+          await deleteFromGCS(path);
+        })
+      );
 
-        try {
-          await cloudinary.uploader.destroy(publicId, { resource_type });
-        } catch (err) {
-          console.error("Cloudinary delete failed:", publicId, err?.message);
-        }
-      })
-    );
+      console.log(`[Prompt Delete] Media cleanup completed`);
+    }
 
     /* ================================
        2️⃣ DELETE DATABASE ROW
