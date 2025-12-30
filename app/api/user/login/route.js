@@ -21,7 +21,7 @@ export async function POST(req) {
 
     const validation = LoginSchema.safeParse(body);
     if (!validation.success) {
-      return apiError(validation.error.errors[0].message, "VALIDATION_ERROR");
+      return apiError(validation.error.issues?.[0]?.message || "Invalid input", "VALIDATION_ERROR");
     }
 
     const { usernameEmail, password } = validation.data;

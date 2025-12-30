@@ -87,7 +87,12 @@ export default function PublicPromptsPage() {
           if (cursor === 0) {
             setPrompts(data.prompts);
           } else {
-            setPrompts((prev) => [...prev, ...data.prompts]);
+            // Deduplicate when appending to prevent duplicate key errors
+            setPrompts((prev) => {
+              const existingIds = new Set(prev.map(p => p.id));
+              const newPrompts = data.prompts.filter(p => !existingIds.has(p.id));
+              return [...prev, ...newPrompts];
+            });
           }
           setHasMore(data.hasMore);
         }
@@ -152,7 +157,7 @@ export default function PublicPromptsPage() {
             aria-label="Refresh prompts"
             title="Refresh to get latest data"
           >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''} text-red-500`} />
             <span className="text-sm hidden sm:inline">Refresh</span>
           </button>
         </header>

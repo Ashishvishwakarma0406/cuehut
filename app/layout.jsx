@@ -38,6 +38,9 @@ export const metadata = {
     title: 'Cuehut – AI Prompt Database',
     description: 'Discover, share, and explore AI prompts for ChatGPT, Midjourney, and more.',
   },
+  icons: {
+    icon: "/icon.svg",
+  },
 };
 
 export default function RootLayout({ children }) {

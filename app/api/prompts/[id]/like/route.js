@@ -1,32 +1,30 @@
 import { prisma } from "@/lib/prisma";
 import { getUserIdFromRequest } from "@/lib/authHelper";
 import { isValidUUID } from "@/lib/validation";
-import { rateLimit, getClientIdentifier } from "@/lib/rateLimit";
+import { rateLimit } from "@/lib/rateLimit";
 import { apiSuccess, apiError } from "@/lib/api-response";
 
 export const runtime = "nodejs";
 
 export async function POST(req, { params }) {
   try {
-    // 1. Rate Limit
-    const clientId = getClientIdentifier(req);
-    const { success } = await rateLimit(`like:${clientId}`, 30, 60);
-
-    if (!success) {
-      return apiError("Too many requests", "RATE_LIMIT_EXCEEDED", 429);
-    }
-
-    // 2. Validate ID from params (Next.js 15: params is a Promise)
+    // 1. Validate ID from params (Next.js 15: params is a Promise)
     const { id: promptId } = await params;
 
     if (!promptId || !isValidUUID(promptId)) {
       return apiError("Invalid prompt ID", "INVALID_ID");
     }
 
-    // 3. Auth Check
+    // 2. Auth Check FIRST (needed for rate limit key)
     const userId = await getUserIdFromRequest(req);
     if (!userId) {
       return apiError("Unauthorized", "UNAUTHORIZED", 401);
+    }
+
+    // 3. Rate Limit - keyed by USER ID (30 likes per 60 seconds)
+    const { success } = await rateLimit(`like:user:${userId}`, 30, 60);
+    if (!success) {
+      return apiError("Too many like requests. Please slow down.", "RATE_LIMIT_EXCEEDED", 429);
     }
 
     // 4. Transactional Like/Unlike

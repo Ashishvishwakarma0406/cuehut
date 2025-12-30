@@ -20,13 +20,11 @@ export async function GET(req, { params }) {
     const { default: redis } = await import("@/lib/redis");
     const CACHE_KEY = `prompt:${id}`;
 
-    // Try cache with explicit logging
+    // Try cache first
     const cached = await redis.get(CACHE_KEY);
     if (cached) {
-      console.log(`[Cache HIT] ${CACHE_KEY}`);
       return NextResponse.json(cached, { status: 200 });
     }
-    console.log(`[Cache MISS] ${CACHE_KEY}`);
 
     const userId = await getUserIdFromRequest(req);
 
@@ -46,7 +44,6 @@ export async function GET(req, { params }) {
       }
     } else {
       // Cache public prompts (TTL 60s)
-      console.log(`[Cache SET] ${CACHE_KEY} TTL=60s`);
       await redis.setex(CACHE_KEY, 60, JSON.stringify(prompt));
     }
 

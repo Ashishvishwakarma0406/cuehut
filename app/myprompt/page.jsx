@@ -134,7 +134,7 @@ export default function MyPromptsPage() {
         view: activeView,
         userId: userId,
         cursor: nextCursor,
-        limit: 20
+        limit: 8
       });
 
       if (result.needsAuth) {
@@ -237,7 +237,7 @@ export default function MyPromptsPage() {
               aria-label="Refresh prompts"
               title="Refresh to get latest data"
             >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''} text-red-500`} />
               <span className="text-sm hidden sm:inline">Refresh</span>
             </button>
           </div>

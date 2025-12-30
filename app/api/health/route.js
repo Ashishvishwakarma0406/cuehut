@@ -1,3 +1,4 @@
+// app/api/health/route.js
 import { prisma } from "@/lib/prisma";
 import redis from "@/lib/redis";
 import { apiSuccess, apiError } from "@/lib/api-response";

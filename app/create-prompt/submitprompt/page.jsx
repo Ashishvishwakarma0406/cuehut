@@ -80,25 +80,35 @@ const SubmitPromptForm = () => {
     return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i];
   };
 
-  // Validate and handle file selection with strict rules
+  // Validate and handle file selection - SINGLE IMAGE ONLY
   const handleFileChange = (e) => {
     const selectedFiles = Array.from(e.target.files);
+
+    // Enforce single image rule
+    if (selectedFiles.length > 1) {
+      setFileErrors([{
+        fileName: 'Multiple files',
+        reason: 'Only one image is allowed per prompt. Please select a single image.',
+      }]);
+      setFiles([]);
+      e.target.value = '';
+      return;
+    }
 
     // Validate using centralized validator
     const validation = validateMediaFiles(selectedFiles);
 
     if (!validation.valid) {
-      // Set errors for display
       setFileErrors(validation.errors.map(err => ({
         fileName: err.fileName,
         reason: err.error,
       })));
-      setFiles([]); // Clear files since validation failed
-      e.target.value = ''; // Clear input
+      setFiles([]);
+      e.target.value = '';
       return;
     }
 
-    // All files valid
+    // Single valid file
     setFiles(selectedFiles);
     setFileErrors([]);
   };
@@ -125,31 +135,30 @@ const SubmitPromptForm = () => {
     setMessage('');
 
     try {
-      const { compressMediaFiles } = await import('@/lib/image-compression');
+      let mediaUrls = [];
 
-      // 1. Compress images (videos skip compression)
-      setMessage('Optimizing images...');
-      const compressedFiles = await compressMediaFiles(files);
+      // Only upload if there are files selected
+      if (files.length > 0) {
+        setMessage('Uploading media...');
+        const uploadFormData = new FormData();
+        files.forEach(file => uploadFormData.append('files', file));
 
-      // 2. Upload Files to GCS via server API
-      setMessage('Uploading media...');
-      const uploadFormData = new FormData();
-      compressedFiles.forEach(file => uploadFormData.append('files', file));
+        const uploadRes = await fetch('/api/prompts/upload', {
+          method: 'POST',
+          body: uploadFormData,
+        });
 
-      const uploadRes = await fetch('/api/prompts/upload', {
-        method: 'POST',
-        body: uploadFormData,
-      });
+        if (!uploadRes.ok) {
+          const errorData = await uploadRes.json();
+          throw new Error(errorData.error || 'Upload failed');
+        }
 
-      if (!uploadRes.ok) {
-        const errorData = await uploadRes.json();
-        throw new Error(errorData.error || 'Upload failed');
-      }
+        const uploadData = await uploadRes.json();
+        mediaUrls = uploadData.paths || [];
 
-      const { paths: mediaUrls } = await uploadRes.json();
-
-      if (!mediaUrls || mediaUrls.length !== compressedFiles.length) {
-        throw new Error("Some files failed to upload. Please try again.");
+        if (mediaUrls.length !== files.length) {
+          throw new Error("Some files failed to upload. Please try again.");
+        }
       }
 
       // 3. Submit Prompt Data (JSON)
@@ -183,12 +192,29 @@ const SubmitPromptForm = () => {
         setTimeout(() => router.push("/myprompt"), 1500);
 
       } else {
-        const errorMessage = responseData.error || `Submission failed with status ${res.status}`;
-        setMessage(`Submission failed: ${errorMessage}`);
+        // Handle rate limiting specifically
+        if (res.status === 429) {
+          setMessage('Too many attempts. Please try again after some time.');
+        } else {
+          // Extract error message safely - responseData.error can be string or object
+          let errorMessage = 'Submission failed. Please try again later.';
+          if (typeof responseData.error === 'string') {
+            errorMessage = responseData.error;
+          } else if (responseData.error?.message) {
+            errorMessage = responseData.error.message;
+          } else if (responseData.message) {
+            errorMessage = responseData.message;
+          }
+          setMessage(errorMessage);
+        }
       }
     } catch (error) {
       console.error('Submission error:', error);
-      setMessage(`Error: ${error.message || 'An unexpected error occurred.'}`);
+      // Ensure error.message is a string, not an object
+      const msg = typeof error.message === 'string'
+        ? error.message
+        : 'An unexpected error occurred.';
+      setMessage(msg);
     } finally {
       setLoading(false);
     }
@@ -309,8 +335,8 @@ const SubmitPromptForm = () => {
             <div className="mb-4 bg-blue-500/10 border border-blue-500/30 rounded-lg p-3 flex items-start gap-2">
               <AlertCircle className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
               <div className="text-sm text-blue-300">
-                <strong>Maximum file size: {MAX_FILE_SIZE_MB}MB per file.</strong>
-                <p className="text-xs text-blue-400 mt-1">Supported formats: JPG, PNG, GIF, MP4 (Max 10 files)</p>
+                <strong>One image allowed per prompt (max {MAX_FILE_SIZE_MB}MB).</strong>
+                <p className="text-xs text-blue-400 mt-1">Supported formats: JPG, PNG, WebP</p>
               </div>
             </div>
 
@@ -323,10 +349,10 @@ const SubmitPromptForm = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
               </svg>
               <p className="text-gray-400 mb-1">
-                Drag & drop files or <span className="text-[#8B5CF6] font-semibold">Browse</span>
+                Drag & drop or <span className="text-[#8B5CF6] font-semibold">Browse</span>
               </p>
               <p className="text-xs text-gray-500">
-                Max {MAX_FILE_SIZE_MB}MB per file • JPG, PNG, GIF, MP4
+                Max {MAX_FILE_SIZE_MB}MB - JPG, PNG, WebP - Single image only
               </p>
               <p className="text-gray-400 mb-1">
                 <span className="text-[#e7761a] font-semibold">Prompt submission time depends on file size.</span>
@@ -336,8 +362,7 @@ const SubmitPromptForm = () => {
                 id="file-upload"
                 name="files"
                 className="hidden"
-                multiple
-                accept="image/*,video/*"
+                accept="image/jpeg,image/png,image/webp"
                 onChange={handleFileChange}
               />
             </label>

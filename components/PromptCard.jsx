@@ -8,7 +8,7 @@ import {
   User,
   Heart,
 } from "lucide-react";
-import { getOptimizedMediaUrl } from "@/lib/media-url";
+import { getMediaUrl } from "@/lib/media-url";
 
 
 const PromptCard = ({
@@ -43,8 +43,8 @@ const PromptCard = ({
       return fallbackImage;
     }
 
-    // Convert GCS paths to optimizer API URLs
-    return getOptimizedMediaUrl(url, { width: 600 });
+    // Get direct GCS URL (images are pre-optimized at upload time)
+    return getMediaUrl(url);
   })();
 
 

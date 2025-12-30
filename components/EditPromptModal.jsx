@@ -43,9 +43,20 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
         setForm((p) => ({ ...p, [id]: value }));
     };
 
-    // Handle file selection with strict validation
+    // Handle file selection - SINGLE IMAGE ONLY (replacement allowed)
     const handleFileChange = (e) => {
         const selectedFiles = Array.from(e.target.files);
+
+        // Enforce single image rule
+        if (selectedFiles.length > 1) {
+            setFileErrors([{
+                fileName: 'Multiple files',
+                reason: 'Only one image is allowed per prompt.',
+            }]);
+            setNewFiles([]);
+            e.target.value = '';
+            return;
+        }
 
         // Validate files (images only, 10MB limit)
         const validation = validateMediaFiles(selectedFiles);
@@ -56,11 +67,11 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
                 reason: err.error,
             })));
             setNewFiles([]);
-            e.target.value = ''; // Clear input
+            e.target.value = '';
             return;
         }
 
-        // All files valid
+        // Single valid file - will REPLACE existing image
         setNewFiles(selectedFiles);
         setFileErrors([]);
     };
@@ -77,14 +88,9 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
             let mediaUrls = undefined;
 
             if (newFiles.length > 0) {
-                const { compressMediaFiles } = await import('@/lib/image-compression');
-
-                // Compress images before upload (videos skip compression)
-                const compressedFiles = await compressMediaFiles(newFiles);
-
-                // Upload to GCS via server API
+                // Upload ORIGINAL files directly to GCS via server API
                 const formData = new FormData();
-                compressedFiles.forEach(file => formData.append('files', file));
+                newFiles.forEach(file => formData.append('files', file));
 
                 const uploadRes = await fetch('/api/prompts/upload', {
                     method: 'POST',
@@ -98,7 +104,7 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
 
                 const { paths: uploaded } = await uploadRes.json();
 
-                if (!uploaded || uploaded.length !== compressedFiles.length) {
+                if (!uploaded || uploaded.length !== newFiles.length) {
                     throw new Error("Some files failed to upload");
                 }
                 mediaUrls = uploaded;
@@ -236,7 +242,7 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
                         {/* Media replace */}
                         <div className="sm:col-span-2">
                             <label className="block text-sm text-gray-300 mb-1">
-                                Replace Media (optional)
+                                Replace Image (new image will replace existing)
                             </label>
 
                             <label
@@ -249,22 +255,27 @@ export default function EditPromptModal({ open, prompt, categories, catLoading, 
                                     Drag & drop or <span className="text-[#8B5CF6]">browse</span>
                                 </p>
                                 <p className="text-xs text-gray-500 mt-1">
-                                    Images only · Max 10MB
+                                    JPG, PNG, WebP - Max 10MB - Replaces existing image
                                 </p>
 
                                 <input
                                     id="edit-upload"
                                     type="file"
                                     className="hidden"
-                                    multiple
-                                    accept="image/*"
+                                    accept="image/jpeg,image/png,image/webp"
                                     onChange={handleFileChange}
                                 />
                             </label>
 
+                            {fileErrors.length > 0 && (
+                                <div className="mt-2 text-xs text-red-400">
+                                    {fileErrors[0].reason}
+                                </div>
+                            )}
+
                             {!!newFiles.length && (
-                                <p className="mt-2 text-xs text-gray-400">
-                                    {newFiles.length} file(s) selected
+                                <p className="mt-2 text-xs text-green-400">
+                                    New image selected: {newFiles[0].name}
                                 </p>
                             )}
                         </div>

@@ -32,8 +32,6 @@ export async function GET(req) {
       nextCursor: cursor + prompts.length,
       hasMore: cursor + prompts.length < total
     }, { status: 200 });
-
-    return NextResponse.json({ prompts }, { status: 200 });
   } catch (err) {
     console.error("GET /api/prompts/mine error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

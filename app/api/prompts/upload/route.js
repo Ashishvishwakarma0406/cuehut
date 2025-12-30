@@ -2,24 +2,30 @@
  * Server-side Prompt Media Upload API
  * 
  * Handles file uploads to GCS for prompt creation/updates.
- * Replaces client-side Cloudinary uploads.
+ * Optimizes images at UPLOAD TIME using Sharp (not runtime).
+ * Stores ONLY optimized WebP images in GCS.
  */
 
 import { NextResponse } from 'next/server';
-import { uploadToGCS } from '@/lib/gcs-client';
+import { uploadOptimizedToGCS } from '@/lib/gcs-client';
 import { getUserIdFromRequest } from '@/lib/authHelper';
+import { rateLimit } from '@/lib/rateLimit';
+import sharp from 'sharp';
 
-// Max file size: 10MB
+// Max file size: 10MB (original)
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
-// Allowed image types
+// Allowed input image types
 const ALLOWED_TYPES = [
     'image/jpeg',
     'image/jpg',
     'image/png',
-    'image/gif',
     'image/webp',
 ];
+
+// Sharp optimization settings
+const MAX_WIDTH = 1200;
+const WEBP_QUALITY = 75;
 
 /**
  * Validate uploaded file
@@ -32,7 +38,7 @@ function validateFile(file) {
     if (!ALLOWED_TYPES.includes(file.type)) {
         return {
             valid: false,
-            error: `Invalid file type: ${file.type}. Allowed: ${ALLOWED_TYPES.join(', ')}`
+            error: `Invalid file type: ${file.type}. Allowed: JPEG, PNG, WebP`
         };
     }
 
@@ -46,14 +52,42 @@ function validateFile(file) {
     return { valid: true };
 }
 
+/**
+ * Optimize image using Sharp
+ * - Resize to max 1200px width
+ * - Convert to WebP
+ * - Quality 75
+ */
+async function optimizeImage(buffer) {
+    const optimized = await sharp(buffer)
+        .resize({
+            width: MAX_WIDTH,
+            withoutEnlargement: true,
+            fit: 'inside'
+        })
+        .webp({ quality: WEBP_QUALITY })
+        .toBuffer();
+
+    return optimized;
+}
+
 export async function POST(request) {
     try {
-        // 1. Authentication check
+        // 1. Authentication check FIRST (needed for rate limit key)
         const userId = await getUserIdFromRequest(request);
         if (!userId) {
             return NextResponse.json(
                 { error: 'Unauthorized' },
                 { status: 401 }
+            );
+        }
+
+        // 2. Rate limiting (10 uploads per 15 minutes) - keyed by USER ID
+        const { success: rateLimitOk } = await rateLimit(`upload:user:${userId}`, 10, 900);
+        if (!rateLimitOk) {
+            return NextResponse.json(
+                { error: 'Too many upload requests. Please try again later.' },
+                { status: 429 }
             );
         }
 
@@ -89,11 +123,17 @@ export async function POST(request) {
             );
         }
 
-        // 4. Upload all files to GCS
+        // 4. Optimize and upload all files to GCS
         const uploadResults = await Promise.allSettled(
             files.map(async (file) => {
-                const buffer = Buffer.from(await file.arrayBuffer());
-                return uploadToGCS(buffer, file.name, file.type);
+                // Get original buffer
+                const originalBuffer = Buffer.from(await file.arrayBuffer());
+
+                // Optimize with Sharp (resize + WebP conversion)
+                const optimizedBuffer = await optimizeImage(originalBuffer);
+
+                // Upload optimized WebP to GCS
+                return uploadOptimizedToGCS(optimizedBuffer);
             })
         );
 

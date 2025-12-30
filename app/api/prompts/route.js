@@ -82,9 +82,17 @@ export async function GET(request) {
 // ======================= CREATE PROMPT (JSON BODY) =======================
 export async function POST(request) {
   try {
+    // 1. Auth check FIRST (needed for rate limit key)
     const userId = await getUserIdFromRequest(request);
     if (!userId) {
       return apiError("Unauthorized", "UNAUTHORIZED", 401);
+    }
+
+    // 2. Rate limiting (5 prompts per 10 minutes) - keyed by USER ID
+    const { rateLimit } = await import("@/lib/rateLimit");
+    const { success: rateLimitOk } = await rateLimit(`create-prompt:user:${userId}`, 5, 600);
+    if (!rateLimitOk) {
+      return apiError("Too many prompts created. Please try again after 10 minutes.", "RATE_LIMIT_EXCEEDED", 429);
     }
 
     const body = await request.json().catch(() => null);

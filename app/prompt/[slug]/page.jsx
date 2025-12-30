@@ -5,7 +5,7 @@ import LikeButton from "@/components/LikeButton";
 import ShareMenu from "@/components/ShareMenu";
 import CopyButton from "@/components/CopyButton";
 import ProtectedPromptContent from "@/components/ProtectedPromptContent";
-import { getOptimizedMediaUrl } from "@/lib/media-url";
+import { getMediaUrl } from "@/lib/media-url";
 import { extractShortId } from "@/lib/slug";
 
 
@@ -108,10 +108,8 @@ export default async function PromptPage({ params }) {
             {prompt.media.map((url) => (
               <img
                 key={url}
-                src={getOptimizedMediaUrl(url, { width: 1200 })}
+                src={getMediaUrl(url)}
                 alt={prompt.title}
-                loading="lazy"
-                decoding="async"
                 className="rounded-xl border border-[#2a273b]"
               />
             ))}

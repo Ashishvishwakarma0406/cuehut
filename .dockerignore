@@ -1,0 +1,8 @@
+node_modules
+.next
+.git
+.env
+.env.local
+prisma/migrations
+cuehut-de6f9cc35495.json
+*.log
