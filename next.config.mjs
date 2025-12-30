@@ -84,11 +84,16 @@ const nextConfig = {
            */
           {
             key: "Content-Security-Policy",
+            /**
+             * NOTE: 'unsafe-eval' is required for Next.js runtime in production.
+             * Next.js uses eval() for code splitting and dynamic imports.
+             * This is a known limitation and cannot be removed without breaking hydration.
+             */
             value: [
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: https://lh3.googleusercontent.com https://avatars.githubusercontent.com",
+              "img-src 'self' data: https://lh3.googleusercontent.com https://avatars.githubusercontent.com https://storage.googleapis.com",
               "font-src 'self' data:",
               "connect-src 'self' https://oauth2.googleapis.com https://www.googleapis.com",
               "frame-ancestors 'none'",

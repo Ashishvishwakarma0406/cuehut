@@ -32,11 +32,20 @@ export const metadata = {
     title: 'Cuehut – AI Prompt Database',
     description: 'Discover, share, and explore AI prompts for ChatGPT, Midjourney, and more.',
     url: process.env.NEXT_PUBLIC_URL || 'http://localhost:3000',
+    images: [
+      {
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'Cuehut – AI Prompt Database',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Cuehut – AI Prompt Database',
     description: 'Discover, share, and explore AI prompts for ChatGPT, Midjourney, and more.',
+    images: ['/og-image.png'],
   },
   icons: {
     icon: "/icon.svg",
@@ -47,7 +56,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
       </head>
       <body>
         <main>

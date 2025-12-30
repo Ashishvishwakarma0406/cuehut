@@ -51,4 +51,8 @@ Desktop.ini
 .vscode/
 .idea/
 
-cuehut-de6f9cc35495.json
+# GCP/Cloud credentials (prevent accidental commits)
+cuehut-*.json
+*.gcp.json
+*.service-account.json
+*-credentials.json
