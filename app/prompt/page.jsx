@@ -27,6 +27,39 @@ export default function PublicPromptsPage() {
   const [catLoading, setCatLoading] = useState(true);
   const [showFilters, setShowFilters] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [freshLikeCounts, setFreshLikeCounts] = useState({});
+
+  // Fetch fresh like counts on every mount/navigation (not cached)
+  useEffect(() => {
+    async function fetchFreshLikeCounts() {
+      try {
+        const res = await fetch('/api/prompts/likes-batch', {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.likes) {
+            setFreshLikeCounts(data.likes);
+          }
+        }
+      } catch (err) {
+        // Silent fail - use cached likes as fallback
+      }
+    }
+
+    // Fetch immediately and on visibility change (back navigation)
+    fetchFreshLikeCounts();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchFreshLikeCounts();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
 
 
 
@@ -194,13 +227,6 @@ export default function PublicPromptsPage() {
                 >
                   Filters
                 </button>
-
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700"
-                >
-                  Apply
-                </button>
               </div>
             </div>
 
@@ -254,14 +280,6 @@ export default function PublicPromptsPage() {
                 <option value="recent">Most Recent</option>
                 <option value="likes">Most Liked</option>
               </select>
-
-              <button
-                type="submit"
-                className="rounded-lg px-4 py-2 bg-blue-600 hover:bg-blue-700"
-                aria-label="Apply filters"
-              >
-                Apply
-              </button>
             </div>
           </div>
 
@@ -319,16 +337,9 @@ export default function PublicPromptsPage() {
 
               <div className="flex gap-2">
                 <button
-                  type="submit"
-                  className="flex-1 rounded-lg px-4 py-2 bg-blue-600 hover:bg-blue-700"
-                  aria-label="Apply filters"
-                >
-                  Apply
-                </button>
-                <button
                   type="button"
                   onClick={() => setShowFilters(false)}
-                  className="px-4 py-2 rounded-lg border border-[#23212a] text-gray-300"
+                  className="flex-1 px-4 py-2 rounded-lg border border-[#23212a] text-gray-300"
                 >
                   Close
                 </button>
@@ -367,7 +378,7 @@ export default function PublicPromptsPage() {
                     promptSnippet={p.promptContent?.slice(0, 100)}
                     imageUrl={p.media?.[0]}
                     authorName={p.owner?.username || p.owner?.name}
-                    likes={p.likesCount ?? 0}
+                    likes={freshLikeCounts[p.id] ?? p.likesCount ?? 0}
                   />
                 );
               })}

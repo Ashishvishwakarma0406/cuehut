@@ -52,12 +52,15 @@ const PromptCard = ({
   return (
     <Link href={href}>
       <article className="flex flex-col bg-[#1a1828] rounded-2xl border border-[#2a273b] overflow-hidden transition-all duration-300 ease-in-out hover:shadow-2xl hover:shadow-[#8B5CF6]/10 hover:-translate-y-1 active:scale-95 active:shadow-inner active:translate-y-0.5">
-        {/* Image */}
+        {/* Image - with caching hints for mobile bfcache */}
         <div className="relative">
           <img
             src={resolvedImage || fallbackImage}
             alt={`${title || "Prompt"} preview`}
             className="w-full h-56 object-cover"
+            loading="lazy"
+            decoding="async"
+            fetchPriority="low"
           />
           <span
             className={`absolute top-4 left-4 inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${visibility === "public" ? "bg-blue-600/90 text-white" : "bg-[#24223A]/90 text-gray-300"
