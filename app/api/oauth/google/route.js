@@ -8,9 +8,9 @@ export async function GET(req) {
       return NextResponse.json({ error: "Missing GOOGLE_CLIENT_ID" }, { status: 500 });
     }
 
-    // Compute redirect URI based on the request origin to avoid mismatch issues
-    const origin = new URL(req.url).origin;
-    const redirectUri = `${origin}/api/oauth/google/callback`;
+    // Use NEXT_PUBLIC_URL for production (req.url.origin shows internal Docker address)
+    const baseUrl = process.env.NEXT_PUBLIC_URL || new URL(req.url).origin;
+    const redirectUri = `${baseUrl}/api/oauth/google/callback`;
 
     const scope = [
       "openid",

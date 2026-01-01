@@ -33,14 +33,14 @@ export async function GET(req) {
     const code = url.searchParams.get("code");
     const error = url.searchParams.get("error");
 
-    // compute origin-based redirectUri to avoid mismatch
-    const origin = new URL(req.url).origin;
-    const redirectUri = `${origin}/api/oauth/google/callback`;
+    // Use NEXT_PUBLIC_URL for production (req.url.origin shows internal Docker address)
+    const baseUrl = process.env.NEXT_PUBLIC_URL || new URL(req.url).origin;
+    const redirectUri = `${baseUrl}/api/oauth/google/callback`;
 
     if (error) {
       console.error("Google returned error:", error);
-      // redirect to home with query marker (adjust if you want a dedicated error page)
-      return NextResponse.redirect(new URL(`/?oauth_error=${encodeURIComponent(error)}`, origin));
+      // redirect to home with query marker
+      return NextResponse.redirect(new URL(`/?oauth_error=${encodeURIComponent(error)}`, baseUrl));
     }
 
     if (!code) {
@@ -119,7 +119,7 @@ export async function GET(req) {
     const token = jwt.sign({ id: user.id, email: user.email }, JWT_SECRET, { expiresIn: "7d" });
 
     // Set cookie and redirect to home (or /dashboard)
-    const res = NextResponse.redirect(new URL("/", origin));
+    const res = NextResponse.redirect(new URL("/", baseUrl));
     res.cookies.set({
       name: "token",
       value: token,
