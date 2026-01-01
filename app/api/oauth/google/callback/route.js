@@ -33,8 +33,11 @@ export async function GET(req) {
     const code = url.searchParams.get("code");
     const error = url.searchParams.get("error");
 
-    // Use NEXT_PUBLIC_URL for production (req.url.origin shows internal Docker address)
-    const baseUrl = process.env.NEXT_PUBLIC_URL || new URL(req.url).origin;
+    // Production: use NEXT_PUBLIC_BASE_URL (set in Cloud Run)
+    // Development: fallback to request origin
+    const baseUrl =
+      process.env.NEXT_PUBLIC_BASE_URL ||
+      new URL(req.url).origin;
     const redirectUri = `${baseUrl}/api/oauth/google/callback`;
 
     if (error) {
