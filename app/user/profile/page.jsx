@@ -9,8 +9,10 @@ import {
   AlertTriangle,
   CheckCircle,
   Lock,
+  ShieldCheck,
 } from "lucide-react";
 import { fetchAuthStatus } from "@/lib/cachedApi";
+import ChangePasswordModal from "@/components/ChangePasswordModal";
 
 export default function EditProfilePage() {
   const [form, setForm] = useState({ name: "", username: "", password: "" });
@@ -19,6 +21,7 @@ export default function EditProfilePage() {
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
 
   const router = useRouter();
 
@@ -282,8 +285,34 @@ export default function EditProfilePage() {
               </button>
             </div>
           </form>
+
+          {/* Security Section */}
+          <div className="mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
+            <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-3 flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-purple-500" />
+              Security
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowPasswordModal(true)}
+              className="inline-flex items-center gap-2 text-sm text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 font-medium hover:underline transition-colors"
+            >
+              <Lock className="w-4 h-4" />
+              Change Password
+            </button>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+              Update your password or create one if you signed up with OAuth.
+            </p>
+          </div>
         </div>
       </div>
+
+      {/* Change Password Modal */}
+      <ChangePasswordModal
+        open={showPasswordModal}
+        user={user}
+        onClose={() => setShowPasswordModal(false)}
+      />
     </div>
   );
 }
