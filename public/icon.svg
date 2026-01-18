@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path
+    fill="none"
+    stroke="#8B5CF6"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    d="M9 3v2m6-2v2M9 19v2m6-2v2
+       M5 9H3m2 6H3m14-6h2m-2 6h2
+       M12 3c-1.105 0-2 .895-2 2v14
+       c0 1.105.895 2 2 2s2-.895
+       2-2V5c0-1.105-.895-2-2-2z
+       M4 9c0 1.105.895 2 2 2h12
+       c1.105 0 2-.895 2-2s-.895
+       -2-2-2H6c-1.105 0-2 .895
+       -2 2zm0 6c0 1.105.895 2
+       2 2h12c1.105 0 2-.895
+       2-2s-.895-2-2-2H6
+       c-1.105 0-2 .895-2 2z"
+  />
+</svg>

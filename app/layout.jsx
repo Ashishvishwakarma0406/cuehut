@@ -49,11 +49,22 @@ export const metadata = {
   },
   icons: {
     icon: [
+      { url: '/favicon.png', sizes: '512x512', type: 'image/png' },
       { url: '/icon.svg', type: 'image/svg+xml' },
     ],
-    shortcut: '/icon.svg',
-    apple: '/icon.svg',
+    shortcut: '/favicon.png',
+    apple: '/favicon.png',
   },
+};
+
+// Organization JSON-LD for Google Search Results Logo
+const organizationJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "name": "Cuehut",
+  "url": process.env.NEXT_PUBLIC_URL || "https://cuehut.com",
+  "logo": `${process.env.NEXT_PUBLIC_URL || "https://cuehut.com"}/favicon.png`,
+  "sameAs": []
 };
 
 export default function RootLayout({ children }) {
@@ -61,6 +72,10 @@ export default function RootLayout({ children }) {
     <html lang="en">
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+        />
       </head>
       <body>
         <main>
