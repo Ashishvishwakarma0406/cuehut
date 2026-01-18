@@ -1,3 +1,1 @@
-# ads.txt - Authorized Digital Sellers
-# Publisher ID will be added after AdSense approval
-# See: https://support.google.com/adsense/answer/7532444
+google.com, pub-2706159933680789, DIRECT, f08c47fec0942fa0
