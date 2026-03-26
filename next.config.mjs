@@ -20,6 +20,7 @@ const nextConfig = {
     domains: [
       "avatars.githubusercontent.com",
       "lh3.googleusercontent.com",
+      "res.cloudinary.com"
     ],
     formats: ["image/webp", "image/avif"],
   },
@@ -93,7 +94,7 @@ const nextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: https://lh3.googleusercontent.com https://avatars.githubusercontent.com https://storage.googleapis.com",
+              "img-src 'self' data: https://lh3.googleusercontent.com https://avatars.githubusercontent.com https://storage.googleapis.com https://res.cloudinary.com",
               "font-src 'self' data:",
               "connect-src 'self' https://oauth2.googleapis.com https://www.googleapis.com",
               "frame-ancestors 'none'",
